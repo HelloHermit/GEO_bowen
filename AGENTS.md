@@ -54,8 +54,9 @@
 
 ## 参考文档
 
-下面三份在 claude.ai 上，只有项目负责人和 Claude 能打开；Codex 需要时，由项目负责人导出后提供。
+下面四份在 claude.ai 上，只有项目负责人和 Claude 能打开；Codex 需要时，由项目负责人导出后提供。
 
 - 博文杯选题方案：https://claude.ai/artifact/AkxwwqE7jHb1zvJea3uCoG
 - GEO 预实验方案：https://claude.ai/artifact/KAjuu7Za9Ww6v6dVas9qLD
 - GEO 项目文献综述与设计修订：https://claude.ai/artifact/LdkCDtVikgsnYsJrR5VVn9
+- GEO 标注手册（第一版）：https://claude.ai/artifact/XKc8vAXoziUXfNK5n8PWaP

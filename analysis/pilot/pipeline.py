@@ -217,10 +217,10 @@ def merge(data_dir=C.DATA_DIR, out_dir=C.OUT_DIR, domain_map=C.DOMAIN_MAP):
         issues["回答全文为空"] = no_text
 
     # 引用表
-    for k in ["回答编号", "序号", "标题", "链接", "显示来源名"]:
+    for k in ["回答编号", "序号", "标题", "链接", "显示来源名", "采集备注"]:
         if k not in cites.columns:
             cites[k] = None
-    for k in ["回答编号", "标题", "链接", "显示来源名"]:
+    for k in ["回答编号", "标题", "链接", "显示来源名", "采集备注"]:
         cites[k] = cites[k].map(W._text)
     no_aid = cites["回答编号"] == ""
     if no_aid.any():

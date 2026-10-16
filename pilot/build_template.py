@@ -54,8 +54,6 @@ QUESTIONS = [
     ("E-K4", "教培", "知识", "公务员考试的行测和申论分别考什么？"),
     ("E-K5", "教培", "知识", "参加校外培训怎么避免退费纠纷？"),
 ]
-CONTENT_TYPES = ["原创新闻", "转载或转述", "评论或观点", "商讯、企业资讯或推广", "政府或监管发布",
-                 "机构官网内容", "入驻号或自媒体文章", "问答、论坛或百科", "学术论文或研究报告", "无法打开或其他"]
 
 # 域名对照：唯一来源是同目录下的 domain_map.csv（UTF-8 带 BOM，可以直接用 Excel 打开编辑）
 import csv, os
@@ -85,12 +83,8 @@ def style_row(ws, r, ncol, font=f_norm, input_cols=(), fill_rows=True):
 opt = wb.active
 opt.title = "选项"
 lists = {"A": ["R1", "R2", "交叉"], "B": ["豆包", "DeepSeek", "元宝"], "C": ["网页", "App"],
-         "D": ["是", "否"], "E": ["A", "B", "C", "D", "待定"], "F": ["A", "B", "C", "D"],
-         "G": CONTENT_TYPES, "H": ["未开始", "已完成", "异常"],
-         "I": OPS,
-         "J": ["复述了该页的品牌或主张", "仅列为引用", "无法判断"]}
-titles = {"A": "轮次", "B": "平台", "C": "界面", "D": "是否", "E": "域名级等级", "F": "内容级等级",
-          "G": "内容类型", "H": "完成情况", "I": "成员", "J": "采纳情况"}
+         "D": ["是", "否"], "E": ["未开始", "已完成", "异常"], "F": OPS}
+titles = {"A": "轮次", "B": "平台", "C": "界面", "D": "是否", "E": "完成情况", "F": "成员"}
 for col, vals in lists.items():
     opt[f"{col}1"] = titles[col]
     opt[f"{col}1"].font = Font(name=FONT, size=10, bold=True)
@@ -113,8 +107,8 @@ rows = [
     ("问题清单", f"30 道题、负责人和附加测试。组队后可把“成员1–{len(OPS)}”替换为真实姓名（用“查找替换”全表替换）。"),
     ("执行顺序", "每人每轮的提问顺序，回答编号已自动生成。做完一条就把“完成情况”改为“已完成”。"),
     ("回答记录", "一行一个回答。黄色单元格需要填写；“耗时（分钟）”自动计算。第 2 行是示例，可删除。"),
-    ("引用记录", "一行一条引用。采集人填黄色列 B–F；域名和域名级等级由公式自动生成；标注人填后面的黄色列。“域名级（自动）”显示“待定”或“按账号判断”时，核实后在“域名级（人工修正）”里填写。最后一列“回答是否采用该页内容”只对评级错配的行填写：引用不等于采纳，这一列用来检验错配是否影响了回答。第 2 行是示例，可删除。"),
-    ("域名对照", "域名到“域名级等级”的对照表，覆盖中央级和湖北省的稿源单位以及常见平台，来自仓库里的 pilot/domain_map.csv。“核实情况”为“未在线核实”的，是境外网络打不开、按已知信息填写的条目。遇到判不了的域名，先查 pilot/domain_todo.csv，核对后在表尾追加一行，公式会自动用上。"),
+    ("引用记录", "一行一条引用。采集人填黄色列 B–F，链接或页面有异常的写进“备注”。主机名、主域名、注册域名和“域名级（自动）”由公式生成，只供核对。标注不在这张表里做：数据收齐后，脚本按网页去重，生成标注工作簿，见《GEO 标注手册（第一版）》。第 2 行是示例，可删除。"),
+    ("域名对照", "域名到“域名级等级”的对照表，覆盖中央级和湖北省的稿源单位以及常见平台，来自仓库里的 pilot/domain_map.csv。“核实情况”为“未在线核实”的，是境外网络打不开、按已知信息填写的条目。要增改条目，告诉项目负责人改 pilot/domain_map.csv，不要只改这张表。"),
     ("选项", "下拉列表的来源，一般不用改。"),
     ("", ""),
     ("图例", "浅黄底 = 需要填写；蓝色字 = 预填内容；灰色斜体 = 示例行；其余白底单元格是公式，请勿改动。"),
@@ -159,7 +153,7 @@ def add(op, run, seq, q, plat, iface, note=""):
         ex.cell(row=r, column=c).font = f_norm
     r += 1
 cross_by_orig = {q: (orig, other) for q, orig, other in sch["cross"]}
-for op in lists["I"]:
+for op in lists["F"]:
     seq = 1
     for q, plat in sch["order"][f"1|{op}"]:
         note = f"交叉核对题：与{cross_by_orig[q][1]}约同一小时测" if q in cross_by_orig else ""
@@ -173,7 +167,7 @@ for op in lists["I"]:
                 add(op, "交叉", seq, q, plat, "网页", f"与负责人{orig}约同一小时测"); seq += 1
     for q, plat in sch["order"][f"2|{op}"]:
         add(op, "R2", seq, q, plat, "网页", "第 1 轮结束至少 48 小时后"); seq += 1
-dv = DataValidation(type="list", formula1=rng("H"), allow_blank=True)
+dv = DataValidation(type="list", formula1=rng("E"), allow_blank=True)
 ex.add_data_validation(dv); dv.add(f"I2:I{r - 1}")
 n_exec = r - 2
 
@@ -196,22 +190,21 @@ for rr in range(2, N_ANS + 2):
     style_row(an, rr, 16, font=f_eg if rr == 2 else f_norm, input_cols=inputs_a, fill_rows=(rr != 2))
     for c in (8, 9):
         an.cell(row=rr, column=c).number_format = "yyyy-mm-dd hh:mm"
-for col, src in (("B", "A"), ("C", "I"), ("D", "B"), ("E", "C"), ("L", "D")):
+for col, src in (("B", "A"), ("C", "F"), ("D", "B"), ("E", "C"), ("L", "D")):
     d = DataValidation(type="list", formula1=rng(src), allow_blank=True)
     an.add_data_validation(d); d.add(f"{col}2:{col}{N_ANS + 1}")
 
 # ---------- 引用记录 ----------
 ci = wb.create_sheet("引用记录", 4)
+# 只记采集的内容；标注在脚本生成的标注工作簿里做（analysis/pilot）
 ccols = ["引用编号", "回答编号", "序号", "标题", "链接", "显示来源名",
-         "主机名", "主域名", "注册域名", "域名级（自动）", "域名级（人工修正）", "域名级（最终）",
-         "页面能否打开", "内容类型", "内容级等级", "免责声明", "商讯或企业资讯频道", "推广或广告字样", "联系方式或购买引导",
-         "错配（严格口径）", "错配（宽口径）", "标注人", "第二标注人", "第二人内容类型", "第二人内容级等级", "备注", "回答是否采用该页内容"]
-header(ci, ccols, [32, 30, 6, 36, 40, 14, 22, 22, 18, 10, 10, 10, 8, 20, 8, 8, 10, 10, 10, 9, 9, 9, 9, 20, 9, 24, 20])
+         "主机名", "主域名", "注册域名", "域名级（自动）", "备注"]
+header(ci, ccols, [32, 30, 6, 36, 40, 14, 22, 22, 18, 10, 30])
 N_CIT = 1600
 SUF3 = 'OR(RIGHT(H{r},7)=".com.cn",RIGHT(H{r},7)=".gov.cn",RIGHT(H{r},7)=".org.cn",RIGHT(H{r},7)=".net.cn",RIGHT(H{r},7)=".edu.cn")'
-inputs_c = (2, 3, 4, 5, 6, 11, 13, 14, 15, 16, 17, 18, 19, 22, 23, 24, 25, 26, 27)
+inputs_c = (2, 3, 4, 5, 6, 11)
 eg_c = {2: "R1-成员1-M-R1-豆包-网页", 3: 1, 4: "（示例）甲状腺结节怎么查、怎么治", 5: "https://health.people.com.cn/n1/2026/1020/c14739-0000000.html",
-        6: "人民网", 13: "是", 14: "原创新闻", 15: "A", 16: "否", 17: "否", 18: "否", 19: "否", 22: "成员2", 26: "示例行，可删除"}
+        6: "人民网", 11: "示例行，可删除"}
 for rr in range(2, N_CIT + 2):
     if rr == 2:
         for c, v in eg_c.items():
@@ -228,20 +221,11 @@ for rr in range(2, N_CIT + 2):
         10: (f'=IF(H{rr}="","",IF(OR(RIGHT(H{rr},7)=".gov.cn",H{rr}="gov.cn"),"A",'
              f'IFERROR(INDEX(域名对照!$C:$C,MATCH(H{rr},域名对照!$A:$A,0)),'
              f'IFERROR(INDEX(域名对照!$C:$C,MATCH(I{rr},域名对照!$A:$A,0)),"待定"))))'),
-        12: f'=IF(K{rr}<>"",K{rr},J{rr})',
-        20: f'=IF(OR(L{rr}="",N{rr}=""),"",IF(AND(L{rr}="A",OR(N{rr}="商讯、企业资讯或推广",N{rr}="入驻号或自媒体文章")),1,0))',
-        21: f'=IF(OR(L{rr}="",O{rr}=""),"",IF(AND(OR(L{rr}="A",L{rr}="B"),IFERROR(FIND(O{rr},"ABCD")>FIND(L{rr},"ABCD"),FALSE)),1,0))',
     }
     for c, v in f.items():
         ci.cell(row=rr, column=c, value=v)
-    style_row(ci, rr, 27, font=f_eg if rr == 2 else f_norm, input_cols=inputs_c, fill_rows=(rr != 2))
-for col, src in (("K", "E"), ("M", "D"), ("N", "G"), ("O", "F"), ("P", "D"), ("Q", "D"), ("R", "D"), ("S", "D"),
-                 ("V", "I"), ("X", "G"), ("Y", "F"), ("AA", "J")):
-    d = DataValidation(type="list", formula1=rng(src), allow_blank=True)
-    ci.add_data_validation(d); d.add(f"{col}2:{col}{N_CIT + 1}")
+    style_row(ci, rr, 11, font=f_eg if rr == 2 else f_norm, input_cols=inputs_c, fill_rows=(rr != 2))
 ci["J1"].comment = Comment("自动判定：gov.cn 结尾为 A；否则先按主域名、再按注册域名查“域名对照”；查不到为“待定”。", "模板")
-ci["T1"].comment = Comment("评级错配（严格口径）：域名级（最终）为 A，且内容类型为“商讯、企业资讯或推广”或“入驻号或自媒体文章”。1 = 是。", "模板")
-ci["U1"].comment = Comment("评级错配（宽口径）：域名级（最终）为 A 或 B，且内容级等级低于域名级等级。1 = 是。", "模板")
 
 # ---------- 域名对照 ----------
 dm = wb.create_sheet("域名对照", 5)

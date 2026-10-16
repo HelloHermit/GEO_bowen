@@ -73,7 +73,7 @@ def test_answers_and_citations(demo):
     assert (a["领域"] != "").all() and (a["问题"] != "").all() and (a["耗时（分钟）"] != "").all()
     assert not a["回答全文"].str.contains(C.SAMPLE_ANSWER).any()
     c = P._read(out / "citations.csv")
-    assert c["引用编号"].is_unique
+    assert c["引用编号"].is_unique and "采集备注" in c.columns
     assert not c["规范网址"].str.contains("utm_|spm=|chksm=|scene=").any()
     p = P._read(out / "pages.csv")
     assert p["规范网址"].is_unique and len(p) == c["规范网址"].nunique()

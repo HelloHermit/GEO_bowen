@@ -65,8 +65,9 @@ def read_member_workbook(path):
     wb.close()
     a = pd.DataFrame(answers)
     c = pd.DataFrame(cites)
-    keep_c = ["回答编号", "序号", "标题", "链接", "显示来源名"]
+    keep_c = ["回答编号", "序号", "标题", "链接", "显示来源名", "备注"]
     c = c[[k for k in keep_c if k in c.columns]] if len(c) else pd.DataFrame(columns=keep_c)
+    c = c.rename(columns={"备注": "采集备注"})      # 和标注时的“备注”区分开
     p = pd.DataFrame(plan)
     q = pd.DataFrame(questions)
     return a, c, p, q

@@ -1,0 +1,42 @@
+"""预实验分析的常量、默认路径和决策规则的阈值。"""
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+DATA_DIR = REPO / "data" / "pilot"          # 队员填好的记录表放这里
+OUT_DIR = DATA_DIR / "out"                  # 所有输出文件
+DOMAIN_MAP = REPO / "pilot" / "domain_map.csv"
+TEMPLATE = REPO / "pilot" / "GEO预实验记录模板.xlsx"
+
+SEED = 20261026          # 抽样、分配和 bootstrap 的随机种子
+DOUBLE_SHARE = 0.20      # 双人标注的抽样比例
+BOOTSTRAP_B = 2000       # bootstrap 重抽样次数
+
+PLATFORMS = ["豆包", "DeepSeek", "元宝"]
+FIELDS = {"M": "医疗", "F": "金融", "E": "教培"}
+QTYPES = {"R": "推荐", "K": "知识"}
+CONTENT_TYPES = ["原创新闻", "转载或转述", "评论或观点", "商讯、企业资讯或推广", "政府或监管发布",
+                 "机构官网内容", "入驻号或自媒体文章", "问答、论坛或百科", "学术论文或研究报告", "无法打开或其他"]
+STRICT_TYPES = {"商讯、企业资讯或推广", "入驻号或自媒体文章"}
+GRADES = ["A", "B", "C", "D"]
+DOMAIN_GRADE_OPTIONS = ["A", "B", "C", "D", "待定"]
+ADOPTION = ["复述了该页的品牌或主张", "仅列为引用", "无法判断"]
+ADOPTED = "复述了该页的品牌或主张"
+YES_NO = ["是", "否"]
+SAMPLE_MARK = "示例行"   # 模板第 2 行的示例，读入时跳过
+SAMPLE_ANSWER = "（在这里粘贴完整回答）"
+SAMPLE_TITLE = "（示例）"
+OTHER_TYPE = "无法打开或其他"   # 这一类可以不定内容级等级
+BY_ACCOUNT = "按账号判断"       # 微信公众号：域名级按账号逐条判断
+
+# 决策规则的阈值，来自《GEO 预实验方案》的“分析与决策规则”
+JACCARD_HIGH = 0.6       # 两轮重合度中位数不低于它：正式实验测 2 轮
+JACCARD_LOW = 0.4        # 低于它：至少测 3 轮；App 与网页低于它：两种界面都测
+KAPPA_GOOD = 0.7         # 不低于它：规则直接使用
+KAPPA_OK = 0.6           # 0.6–0.7：修订后使用；低于 0.6：重写规则
+COVERAGE_MIN = 0.70      # 自动分级覆盖率低于它：扩充域名对照表
+STRICT_CASES_MIN = 10    # 严格口径错配至少这么多条：错配分析放大做
+ACCOUNT_GAP = 0.15       # 交叉核对重合度比两轮重合度低这么多算“明显更低”（脚本口径，可调）
+
+# 样本量估算
+Z = 1.96
+MARGINS = (0.03, 0.05)   # 想要的置信区间半宽

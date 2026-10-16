@@ -1,0 +1,301 @@
+"""Excel 读写：读队员的记录表；写和读标注工作簿、裁决表、采纳判定表。"""
+import math
+from datetime import date, datetime, time
+
+import pandas as pd
+from openpyxl import Workbook, load_workbook
+from openpyxl.comments import Comment
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+from openpyxl.utils import get_column_letter
+from openpyxl.worksheet.datavalidation import DataValidation
+
+from . import config as C
+
+FONT = "Arial"
+F_HEAD = Font(name=FONT, size=10, bold=True, color="FFFFFF")
+F_NORM = Font(name=FONT, size=10)
+FILL_HEAD = PatternFill("solid", fgColor="1F4E78")
+FILL_IN = PatternFill("solid", fgColor="FFF2CC")       # 需要填写：浅黄
+THIN = Side(style="thin", color="BFBFBF")
+BORDER = Border(left=THIN, right=THIN, top=THIN, bottom=THIN)
+
+
+# ---------- 读队员的记录表 ----------
+
+def _rows(ws):
+    """读一个工作表：第 1 行是表头，返回字典列表。"""
+    it = ws.iter_rows(values_only=True)
+    header = [str(h).strip() if h is not None else "" for h in next(it)]
+    out = []
+    for r in it:
+        if r is None or all(v is None or str(v).strip() == "" for v in r):
+            continue
+        out.append({h: v for h, v in zip(header, r) if h})
+    return out
+
+
+def _is_sample(row):
+    """模板第 2 行的示例：带“示例行”字样，并且内容还是模板原样。被改成真实记录的那一行不算示例。"""
+    if not any(isinstance(v, str) and C.SAMPLE_MARK in v for v in row.values()):
+        return False
+    if "回答全文" in row:
+        return _text(row.get("回答全文")) in ("", C.SAMPLE_ANSWER)
+    return _text(row.get("标题")).startswith(C.SAMPLE_TITLE)
+
+
+def _text(v):
+    """单元格的值转成去掉首尾空白的字符串；空单元格（None 或 NaN）为空字符串，整数形式的小数去掉“.0”。"""
+    if v is None or (isinstance(v, float) and math.isnan(v)):
+        return ""
+    if isinstance(v, float) and v.is_integer():
+        v = int(v)
+    return str(v).strip()
+
+
+def read_member_workbook(path):
+    """返回 (回答表, 引用表, 执行顺序表, 问题清单) 四个 DataFrame。公式列不读，后面由脚本重算。"""
+    wb = load_workbook(path, data_only=True, read_only=True)
+    # 漏填回答编号的行也读进来，由 merge 报告
+    answers = [r for r in _rows(wb["回答记录"])
+               if (_text(r.get("回答编号")) or _text(r.get("回答全文"))) and not _is_sample(r)]
+    cites = [r for r in _rows(wb["引用记录"])
+             if (_text(r.get("回答编号")) or _text(r.get("链接"))) and not _is_sample(r)]
+    plan = _rows(wb["执行顺序"])
+    questions = _rows(wb["问题清单"])
+    wb.close()
+    a = pd.DataFrame(answers)
+    c = pd.DataFrame(cites)
+    keep_c = ["回答编号", "序号", "标题", "链接", "显示来源名"]
+    c = c[[k for k in keep_c if k in c.columns]] if len(c) else pd.DataFrame(columns=keep_c)
+    p = pd.DataFrame(plan)
+    q = pd.DataFrame(questions)
+    return a, c, p, q
+
+
+def parse_time(v):
+    """把开始、结束时间转成 datetime；读不出来返回 None。只填了时刻的，日期按 1900-01-01 算。"""
+    if isinstance(v, datetime):
+        return v
+    if isinstance(v, time):
+        return datetime.combine(date(1900, 1, 1), v)
+    s = _text(v)
+    for fmt in ("%Y-%m-%d %H:%M", "%Y-%m-%d %H:%M:%S", "%Y/%m/%d %H:%M", "%Y/%m/%d %H:%M:%S", "%m-%d %H:%M",
+                "%H:%M", "%H:%M:%S"):
+        try:
+            return datetime.strptime(s, fmt)
+        except ValueError:
+            continue
+    return None
+
+
+# ---------- 通用写表 ----------
+
+def _header(ws, cols, widths):
+    for i, (name, w) in enumerate(zip(cols, widths), start=1):
+        c = ws.cell(row=1, column=i, value=name)
+        c.font, c.fill, c.border = F_HEAD, FILL_HEAD, BORDER
+        c.alignment = Alignment(vertical="center", wrap_text=True)
+        ws.column_dimensions[c.column_letter].width = w
+    ws.freeze_panes = "B2"
+
+
+def _options_sheet(wb, lists):
+    """把下拉列表的选项放在“选项”工作表，返回 {名称: 引用公式}。"""
+    ws = wb.create_sheet("选项")
+    refs = {}
+    for j, (name, vals) in enumerate(lists.items(), start=1):
+        col = ws.cell(row=1, column=j).column_letter
+        ws.cell(row=1, column=j, value=name).font = Font(name=FONT, size=10, bold=True)
+        for i, v in enumerate(vals, start=2):
+            ws.cell(row=i, column=j, value=v).font = F_NORM
+        refs[name] = f"=选项!${col}$2:${col}${len(vals) + 1}"
+    return refs
+
+
+def _validate(ws, ref, col_letter, n_rows):
+    d = DataValidation(type="list", formula1=ref, allow_blank=True)
+    ws.add_data_validation(d)
+    d.add(f"{col_letter}2:{col_letter}{n_rows + 1}")
+
+
+def _note_sheet(wb, lines):
+    ws = wb.create_sheet("说明", 0)
+    ws.column_dimensions["A"].width = 100
+    for i, line in enumerate(lines, start=1):
+        c = ws.cell(row=i, column=1, value=line)
+        c.font = Font(name=FONT, size=12 if i == 1 else 10, bold=(i == 1))
+        c.alignment = Alignment(wrap_text=True, vertical="top")
+
+
+# ---------- 标注工作簿 ----------
+
+ANNOT_AUTO = ["页面编号", "链接", "标题", "显示来源名", "主域名", "注册域名", "域名级（自动）", "被引次数"]
+ANNOT_INPUT = ["域名级（人工修正）", "页面能否打开", "内容类型", "内容级等级", "免责声明", "商讯或企业资讯频道",
+               "推广或广告字样", "联系方式或购买引导", "标注人", "备注"]
+ANNOT_FORMULA = ["域名级（最终）", "错配（严格口径）", "错配（宽口径）"]
+
+
+def write_annotation_workbook(path, pages, role):
+    """pages 需含 ANNOT_AUTO 各列。每行一个网页，黄色列由标注人填写；role 只用在说明页的标题里。"""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "页面"
+    cols = ANNOT_AUTO + ANNOT_INPUT + ANNOT_FORMULA
+    widths = [9, 40, 36, 14, 22, 18, 9, 7] + [10, 8, 20, 8, 8, 10, 10, 10, 9, 24] + [9, 9, 9]
+    _header(ws, cols, widths)
+    n = len(pages)
+    idx = {name: i for i, name in enumerate(cols, start=1)}
+    letter = {name: ws.cell(row=1, column=i).column_letter for name, i in idx.items()}
+    for r, (_, p) in enumerate(pages.iterrows(), start=2):
+        for name in ANNOT_AUTO:
+            v = p[name]
+            cell = ws.cell(row=r, column=idx[name], value=None if pd.isna(v) else v)
+            if name == "链接" and isinstance(v, str) and v:
+                cell.hyperlink = v
+                cell.font = Font(name=FONT, size=10, color="0563C1", underline="single")
+            else:
+                cell.font = F_NORM
+            cell.border = BORDER
+        for name in ANNOT_INPUT:
+            cell = ws.cell(row=r, column=idx[name])
+            cell.fill, cell.border, cell.font = FILL_IN, BORDER, F_NORM
+        g, k = letter["域名级（自动）"], letter["域名级（人工修正）"]
+        t, gr, fin = letter["内容类型"], letter["内容级等级"], letter["域名级（最终）"]
+        ws.cell(row=r, column=idx["域名级（最终）"], value=f'=IF({k}{r}<>"",{k}{r},{g}{r})')
+        ws.cell(row=r, column=idx["错配（严格口径）"],
+                value=f'=IF(OR({fin}{r}="",{t}{r}=""),"",IF(AND({fin}{r}="A",OR({t}{r}="商讯、企业资讯或推广",'
+                      f'{t}{r}="入驻号或自媒体文章")),1,0))')
+        ws.cell(row=r, column=idx["错配（宽口径）"],
+                value=f'=IF(OR({fin}{r}="",{gr}{r}=""),"",IF(AND(OR({fin}{r}="A",{fin}{r}="B"),'
+                      f'IFERROR(FIND({gr}{r},"ABCD")>FIND({fin}{r},"ABCD"),FALSE)),1,0))')
+        for name in ANNOT_FORMULA:
+            c = ws.cell(row=r, column=idx[name])
+            c.font, c.border = F_NORM, BORDER
+    refs = _options_sheet(wb, {"域名级": C.DOMAIN_GRADE_OPTIONS, "是否": C.YES_NO,
+                               "内容类型": C.CONTENT_TYPES, "内容级等级": C.GRADES})
+    _validate(ws, refs["域名级"], letter["域名级（人工修正）"], n)
+    _validate(ws, refs["是否"], letter["页面能否打开"], n)
+    _validate(ws, refs["内容类型"], letter["内容类型"], n)
+    _validate(ws, refs["内容级等级"], letter["内容级等级"], n)
+    for name in ("免责声明", "商讯或企业资讯频道", "推广或广告字样", "联系方式或购买引导"):
+        _validate(ws, refs["是否"], letter[name], n)
+    ws.cell(row=1, column=idx["域名级（自动）"]).comment = Comment(
+        "gov.cn 结尾为 A；否则按 pilot/domain_map.csv 查表；查不到为“待定”。", "脚本")
+    _note_sheet(wb, [
+        f"GEO 预实验标注工作簿（{role}）",
+        "每行一个网页。同一个网页在不同回答里被引用，只在这里标一次。",
+        "浅黄色的列由你填写，规则见《GEO 标注手册（第一版）》：域名级等级、内容类型、内容级等级、付费信号。",
+        "“域名级（最终）”和两个错配列由公式计算，不要改。“是否被采纳”不在这里填，定稿后会另发一张采纳判定表。",
+        "请独立标注，不要和其他标注员商量，也不要参考 AI 的判断。拿不准的写进“备注”。",
+        f"生成时间：{datetime.now():%Y-%m-%d %H:%M}",
+    ])
+    wb.save(path)
+
+
+def read_annotation_workbook(path):
+    wb = load_workbook(path, data_only=True, read_only=True)
+    rows = _rows(wb["页面"])
+    wb.close()
+    df = pd.DataFrame(rows)
+    keep = ["页面编号"] + ANNOT_INPUT
+    for k in keep:
+        if k not in df.columns:
+            df[k] = None
+    df = df[keep].copy()
+    for k in keep:
+        df[k] = df[k].map(_text)
+    return df[df["页面编号"] != ""].drop_duplicates("页面编号", keep="first").reset_index(drop=True)
+
+
+# ---------- 裁决表 ----------
+
+ADJ_LABELS = ["域名级（人工修正）", "内容类型", "内容级等级"]   # 双人标注要比对的三项
+ADJ_COLS = (["页面编号", "链接", "标题", "主域名", "域名级（自动）"]
+            + [f"{who}·{f}" for who in ("主标注", "副标注", "裁决") for f in ADJ_LABELS]
+            + ["裁决理由", "裁决人"])
+NO_FIX = "不修正"   # 裁决认为域名级不需要人工修正时填这个，和“还没裁决”的空白区分开
+
+
+def write_adjudication_workbook(path, rows):
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "裁决"
+    _header(ws, ADJ_COLS, [9, 40, 36, 20, 9] + [9, 18, 9] * 3 + [30, 9])
+    n = len(rows)
+    for r, (_, row) in enumerate(rows.iterrows(), start=2):
+        for j, name in enumerate(ADJ_COLS, start=1):
+            v = row.get(name, "")
+            cell = ws.cell(row=r, column=j, value=None if pd.isna(v) or v == "" else v)
+            cell.font, cell.border = F_NORM, BORDER
+            if name.startswith("裁决"):
+                cell.fill = FILL_IN
+            if name == "链接" and isinstance(v, str) and v:
+                cell.hyperlink = v
+    refs = _options_sheet(wb, {"域名级": C.DOMAIN_GRADE_OPTIONS + [NO_FIX], "内容类型": C.CONTENT_TYPES,
+                               "内容级等级": C.GRADES})
+    letter = {name: get_column_letter(i) for i, name in enumerate(ADJ_COLS, start=1)}
+    _validate(ws, refs["域名级"], letter["裁决·域名级（人工修正）"], n)
+    _validate(ws, refs["内容类型"], letter["裁决·内容类型"], n)
+    _validate(ws, refs["内容级等级"], letter["裁决·内容级等级"], n)
+    _note_sheet(wb, [
+        "双人标注分歧裁决表",
+        "这里只列两位标注员意见不一致的网页：域名级人工修正、内容类型、内容级等级三项中至少一项不同。",
+        "两人一致的项已经预填，可以改。按《GEO 标注手册（第一版）》裁决，填写裁决结果和一句理由；规则需要修订的，在理由里写明。",
+        f"域名级人工修正：两人填的不一样时必须裁决；认为不需要人工修正，就选“{NO_FIX}”。",
+        "页面打不开、内容类型裁决为“无法打开或其他”的，内容级等级可以空着。",
+    ])
+    wb.save(path)
+
+
+def read_adjudication_workbook(path):
+    wb = load_workbook(path, data_only=True, read_only=True)
+    df = pd.DataFrame(_rows(wb["裁决"]))
+    wb.close()
+    for k in ADJ_COLS:
+        if k not in df.columns:
+            df[k] = ""
+        df[k] = df[k].map(_text)
+    return df
+
+
+# ---------- 采纳判定表 ----------
+
+ADOPT_COLS = ["引用编号", "回答编号", "平台", "题号", "问题", "页面编号", "页面标题", "链接", "错配口径",
+              "回答全文", "采纳情况", "判定人", "备注"]
+
+
+def write_adoption_workbook(path, rows):
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "采纳判定"
+    _header(ws, ADOPT_COLS, [30, 30, 9, 8, 30, 9, 30, 36, 10, 70, 20, 9, 24])
+    n = len(rows)
+    for r, (_, row) in enumerate(rows.iterrows(), start=2):
+        for j, name in enumerate(ADOPT_COLS, start=1):
+            v = row.get(name, "")
+            cell = ws.cell(row=r, column=j, value=None if pd.isna(v) or v == "" else v)
+            cell.font, cell.border = F_NORM, BORDER
+            cell.alignment = Alignment(wrap_text=name in ("回答全文", "问题", "页面标题"), vertical="top")
+            if name in ("采纳情况", "判定人", "备注"):
+                cell.fill = FILL_IN
+            if name == "链接" and isinstance(v, str) and v:
+                cell.hyperlink = v
+    refs = _options_sheet(wb, {"采纳情况": C.ADOPTION})
+    _validate(ws, refs["采纳情况"], "K", n)
+    _note_sheet(wb, [
+        "错配页面的采纳判定表",
+        "这里列出被判为评级错配的网页在每个回答里的引用。对照回答全文，判断回答有没有采用这一页的内容。",
+        "判定方法见《GEO 标注手册（第一版）》第四步：先找这一页的品牌、数字或独特说法，再到回答全文里找。",
+    ])
+    wb.save(path)
+
+
+def read_adoption_workbook(path):
+    wb = load_workbook(path, data_only=True, read_only=True)
+    df = pd.DataFrame(_rows(wb["采纳判定"]))
+    wb.close()
+    for k in ADOPT_COLS:
+        if k not in df.columns:
+            df[k] = ""
+        df[k] = df[k].map(_text)
+    return df

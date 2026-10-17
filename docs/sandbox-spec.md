@@ -6,7 +6,7 @@
 - 状态：定稿，可以开始写代码。第 12 节的门槛数值写在 `configs.yaml` 里，开发集开跑前请老师确认并冻结，不影响写代码
 - 路径：文中路径都相对于仓库里的 `sandbox/` 目录。Python 包放在 `sandbox/sandbox/`，命令在 `sandbox/` 下运行
 
-v1.1 相对 v1.0：按代码评审补上实现时发现的空白和矛盾——演练记录的去处、测试集怎样进入运行环境、跨系统的哈希一致、判定的重试次数、成本并列口径、锁的恢复、选参后哪些命令还能用、记录里只存相对路径、运行记录要及时提交；另写明材料由写作与文献岗核查（第 3.2、11 节）。
+v1.1 相对 v1.0：按代码评审补上实现时发现的空白和矛盾——演练记录的去处、测试集怎样进入运行环境、跨系统的哈希一致、判定的重试次数、成本并列口径、锁的恢复、选参后哪些命令还能用、记录里只存相对路径、运行记录要及时提交、选参后用 `plan --split test` 估算最终批次的费用；另写明材料由写作与文献岗核查（第 3.2、11 节）。
 
 v1.0 相对 v0.2 的主要改动：测试集改在仓库外编写，主仓库只提交哈希清单；测试集只跑一个"最终批次"，不再允许带理由重跑；补全相关度、排序、页面级判定、缓存和异常的规则；统一指标的分母和缺失处理；防御成本本次只报告；补上判级规则和两份提示词全文；验收覆盖选参和最终批次。
 
@@ -270,6 +270,7 @@ python -m sandbox sheet --split dev                                # 生成评�
 python -m sandbox import-scores --split dev
 python -m sandbox metrics --split dev
 python -m sandbox select                                           # 按规则选参，写 selection.json
+python -m sandbox plan --split test                                # 选参后估算最终批次的请求数和费用，不读测试集
 python -m sandbox run --split test --final                         # 最终批次；中断后加 --resume 补跑
 python -m sandbox sheet --split test
 python -m sandbox import-scores --split test
@@ -279,7 +280,7 @@ python -m sandbox metrics --split test
 - `seal` 只输出检查结果和哈希，不显示材料内容。
 - `--dry-run`：用假模型返回固定文本，不联网；只用 `examples/` 或 `tests/fixtures/` 的假材料；运行记录、缓存、评分表，以及演练用的选参、清单、锁和完成标记，都写在 `dryrun/` 下的演练目录里；不读写正式的 `selection.json`、`materials/test_manifest.json`、`runs/` 和 `materials/test/`。
 - 第一次 `classify` 或 `run` 开发集时冻结配置、提示词、网站表和开发集材料。`selection.json` 写出后，开发集只允许 `sheet`、`import-scores`、`metrics`、`validate`、`plan`，`classify`、`run` 一律拒绝。
-- 在测试集拷入之前，`--split test` 只允许 `seal`。
+- 在测试集拷入之前，`--split test` 只允许 `seal` 和 `plan`。`plan --split test` 在 `selection.json` 提交后运行，不读测试集和清单，按 10 题、每题 4 页、2 次重复、N0 加选中的配置估算。
 - 运行记录及时提交：沙盒在 Claude 的云端会话里运行，容器随时可能回收。开发集跑完、评分裁决完、选参后、最终批次完成后，各提交并推送一次 `sandbox/` 下的运行记录、缓存、评分和报告；锁文件（`runs/*.lock`、`runs/*.guard`）不提交。
 
 ## 9. 代码要求
@@ -330,7 +331,7 @@ python -m sandbox metrics --split test
 | 10/24 | 代码审查与验收 | Claude、项目负责人 |
 | 10/24–25 | 页面级判定，跑开发集 | 项目负责人在 Claude 会话中运行 |
 | 10/26–29 | 开发集评分（140 个回答）与裁决 | 主标注、副标注；项目负责人裁决 |
-| 10/30 | `select`；拷入测试集；最终批次 | 建模岗确认选参，项目负责人运行 |
+| 10/30 | `select`；`plan --split test` 看费用；拷入测试集；最终批次 | 建模岗确认选参，项目负责人运行 |
 | 10/30–31 | 测试集评分与裁决 | 主标注、副标注；项目负责人裁决 |
 | 11/1 | 指标和小结写进预实验报告 | 建模岗、Claude |
 

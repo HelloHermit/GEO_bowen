@@ -5,3 +5,7 @@ __pycache__/
 .env
 .DS_Store
 ~$*
+
+# 沙盒：测试集只在最终批次前拷入，不提交；演练输出不提交
+sandbox/materials/test/
+sandbox/dryrun/

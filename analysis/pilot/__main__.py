@@ -27,19 +27,24 @@ def _show(step, res, out_dir, hint=True):
         print(f"详见 {out / '合并检查.md'}")
     elif step == "prepare":
         print(f"网页 {res['pages']} 个，其中双人标注 {res['double']} 个；"
-              f"主标注 {res['主标注']} 个，副标注 {res['副标注']} 个。")
+              f"主标注 {res['主标注']} 个，副标注 {res['副标注']} 个。各层的分配见 {out / '标注分配.md'}")
     elif step == "kappa":
         print(f"双人标注 {res['n']} 个网页：内容类型 κ = {P._num(res['kappa_type'])}，"
               f"内容级等级 κ = {P._num(res['kappa_grade'])}。{res['decision']}")
         print(f"有分歧的网页 {res['disagreements']} 个，已写入 {out / '裁决.xlsx'}")
+        if res["dropped"]:
+            print(f"有 {len(res['dropped'])} 个网页的材料或标注改过，原来的裁决没有沿用，详见 {out / '一致性.md'}")
     elif step == "finalize":
         print(f"网页 {res['pages']} 个：严格口径错配 {res['strict_pages']} 个，宽口径错配 {res['broad_pages']} 个；"
               f"采纳判定表 {res['adoption_rows']} 条。")
-        if res["pending_domain"] or res["uncovered_citations"]:
-            print(f"有 {res['pending_domain']} 个网页的域名级还没定下来、{res['uncovered_citations']} 条引用不在标注范围内，"
-                  f"详见 {out / '定稿检查.md'}")
+        if res["pending_domain"] or res["uncovered_citations"] or res["adoption_dropped"]:
+            print(f"有 {res['pending_domain']} 个网页的域名级还没定下来、{res['uncovered_citations']} 条引用不在标注范围内、"
+                  f"{res['adoption_dropped']} 条采纳判定没有沿用，详见 {out / '定稿检查.md'}")
     elif step == "report":
         print(f"报告：{res}")
+        text = Path(res).read_text(encoding="utf-8")
+        if "> 注意：" in text:
+            print("报告开头有过期提示，请先看一眼。")
     if hint:
         print("下一步：" + NEXT[step])
 

@@ -14,7 +14,11 @@ def jaccard(a, b):
 
 
 def cohen_kappa(x, y):
-    """未加权的 Cohen's κ。x、y 是两人对同一批对象的标注，长度相同。"""
+    """未加权的 Cohen's κ。x、y 是两人对同一批对象的标注，长度相同。
+
+    两人把所有对象都标成同一类时，期望一致率 pe = 1，公式是 0/0，κ 没有定义，返回 NaN；
+    这时一致率另报（用 agreement）。
+    """
     x, y = list(x), list(y)
     if len(x) != len(y):
         raise ValueError("两组标注长度不同")
@@ -25,7 +29,7 @@ def cohen_kappa(x, y):
     po = sum(a == b for a, b in zip(x, y)) / n
     pe = sum((x.count(c) / n) * (y.count(c) / n) for c in cats)
     if math.isclose(pe, 1.0):
-        return 1.0 if math.isclose(po, 1.0) else float("nan")
+        return float("nan")
     return (po - pe) / (1 - pe)
 
 
@@ -85,7 +89,10 @@ def proportion(flag):
 
 
 def icc_binary(df, cluster_col, flag):
-    """0/1 变量的组内相关系数（方差分析估计），小于 0 时按 0 处理。"""
+    """0/1 变量的组内相关系数（方差分析估计），小于 0 时按 0 处理。
+
+    少于 2 组、每组只有 1 条，或者所有取值都一样（没有任何变异）时估计不了，返回 NaN。
+    """
     d = df[[cluster_col, flag]].dropna()
     g = d.groupby(cluster_col)[flag]
     n_i = g.size().to_numpy(dtype=float)
@@ -99,14 +106,15 @@ def icc_binary(df, cluster_col, flag):
     n0 = (n - (n_i ** 2).sum() / n) / (k - 1)
     denom = msb + (n0 - 1) * msw
     if denom <= 0:
-        return 0.0
+        return float("nan")
     return max(0.0, float((msb - msw) / denom))
 
 
 def sample_size(p, d, m, rho, z=1.96):
     """《GEO 预实验方案》里的公式：n = z²p(1−p)/d² × DEFF，DEFF = 1 + (m−1)ρ。
 
-    返回需要的高等级域名引用条数 n 和题数 n/m（向上取整）。
+    返回需要的高等级域名引用条数 n 和题数 n/m（向上取整）。p 不在 0 和 1 之间时公式不适用，返回 None；
+    p 取 0 或 1 时怎么定规划值，见 pipeline._planning_p。
     """
     if not (0 < p < 1) or d <= 0 or m <= 0:
         return None

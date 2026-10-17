@@ -1,12 +1,20 @@
 """预实验分析的五个步骤：merge → prepare → kappa → finalize → report。
 
-每一步读上一步的输出（都在 out_dir 里），写自己的输出。任何一步都可以重跑；
-已经有人填过的标注、裁决和采纳判定不会被覆盖。改了 pilot/domain_map.csv 之后，
-标注还没定稿的从 merge 重跑，已经定稿的从 finalize 重跑。
+每一步读上一步的输出（都在 out_dir 里），写自己的输出。输出先写成临时文件，全部写好后才替换正式文件，
+中途出错不会留下一半新、一半旧的结果。
+
+任何一步都可以重跑。已经填过的裁决和采纳判定，只在对应的材料没变时沿用：裁决要求链接和两人的标注都没变，
+采纳判定要求链接和回答全文都没变；没有沿用的列在一致性.md、定稿检查.md 里。
+kappa 和 finalize 把用到的输入记成指纹（kappa.json、finalize.json 里的 inputs）。上游改过之后，finalize 会要求
+先重跑 kappa，report 不用过期的定稿结果和一致性结果。改了 pilot/domain_map.csv 之后，标注还没定稿的从 merge
+重跑，已经定稿的从 finalize 重跑。
 """
+import hashlib
 import json
 import math
-from datetime import datetime
+import os
+import unicodedata
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import numpy as np
@@ -19,6 +27,7 @@ from .domains import auto_grade, describe, load_domain_map
 
 PLATFORM_ALIASES = {"deepseek": "DeepSeek", "深度求索": "DeepSeek", "腾讯元宝": "元宝"}
 ROUND_ORDER = {"R1": 0, "R2": 1, "交叉": 2}
+ROLES = ("主标注", "副标注")
 
 
 # ---------- 小工具 ----------
@@ -43,10 +52,6 @@ def qmeta(qid):
         return C.FIELDS.get(f, ""), C.QTYPES.get(t[:1], "")
     except ValueError:
         return "", ""
-
-
-def _csv(df, path):
-    df.to_csv(path, index=False, encoding="utf-8-sig")
 
 
 def _read(path):
@@ -80,11 +85,80 @@ def _issue_lines(title, items):
     return [f"## {title}", ""] + [f"- **{k}**：{_examples(v)}" for k, v in items.items()] + [""]
 
 
+def _now():
+    return f"{datetime.now():%Y-%m-%d %H:%M}"
+
+
+# ---------- 写文件和指纹 ----------
+
+def _csv_writer(df):
+    return lambda path: df.to_csv(path, index=False, encoding="utf-8-sig")
+
+
+def _text_writer(text):
+    return lambda path: Path(path).write_text(text, encoding="utf-8")
+
+
+def _json_writer(obj):
+    return _text_writer(json.dumps(obj, ensure_ascii=False, indent=1))
+
+
+def _write_all(out_dir, items):
+    """items 是 {文件名: 写入函数}。先全部写成临时文件，都写好了再逐个替换正式文件；中途出错，正式文件不动。"""
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for name in items:                  # Windows 上 Excel 开着的文件替换不了，先查，免得只替换了一半
+        target = out_dir / name
+        if target.exists():
+            try:
+                with open(target, "r+b"):
+                    pass
+            except PermissionError:
+                raise SystemExit(f"{target} 正被别的程序占用（多半是 Excel 开着），关掉后重跑") from None
+    tmps = []
+    try:
+        for name, write in items.items():
+            target = out_dir / name
+            tmp = target.with_name(f"{target.stem}.tmp{target.suffix}")
+            tmps.append((tmp, target))
+            write(tmp)
+        for tmp, target in tmps:
+            os.replace(tmp, target)
+    finally:
+        for tmp, _ in tmps:
+            tmp.unlink(missing_ok=True)
+
+
+def _sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def _sha_file(path):
+    path = Path(path)
+    return _sha(path.read_bytes()) if path.exists() else ""
+
+
+def _sha_frame(df):
+    """表格内容的指纹，和行的先后无关。"""
+    d = df.astype(str)
+    if len(d):
+        d = d.sort_values(list(d.columns), kind="mergesort")
+    return _sha(d.to_csv(index=False).encode("utf-8"))
+
+
 # ---------- 第 1 步：合并记录表 ----------
 
 ANSWER_COLS = ["回答编号", "轮次", "成员", "平台", "界面", "账号编号", "题号", "开始时间", "结束时间", "耗时（分钟）",
                "模型与模式", "是否显示引用", "引用数", "回答全文", "截图文件名", "异常说明"]
+ANSWER_TEXT = ["回答编号", "轮次", "成员", "界面", "账号编号", "题号", "模型与模式", "是否显示引用", "回答全文",
+               "截图文件名", "异常说明"]
+CITE_COLS = ["回答编号", "序号", "标题", "链接", "显示来源名", "采集备注"]
 PLAN_KEYS = ["成员", "轮次", "题号", "平台", "界面"]
+TIME_ISSUES = {
+    "没填开始或结束时间": "没填开始或结束时间（耗时没有算）",
+    "开始或结束时间的写法读不出来": "开始或结束时间的写法读不出来（耗时没有算；请写成“2026-10-21 19:05”或“19:05”）",
+    "结束时间早于开始时间": "结束时间早于开始时间（耗时没有算）",
+}
 
 
 def _plan_ids(p):
@@ -97,13 +171,105 @@ def _plan_ids(p):
     return p
 
 
+def _dedupe_answers(answers, cites, issues, notes):
+    """同一个回答编号出现不止一次（多半是记录表复制了一份）：只用第一次出现的记录和它所在文件里的引用。
+
+    回答的各栏和这个回答的引用都相同，记为说明；有任何不同（可能其中一份是改过的），记为问题，请核对后删掉
+    不要的那份。"""
+    dup = answers["回答编号"].duplicated(keep="first")
+    if not dup.any():
+        return answers.reset_index(drop=True)
+    sig = ["序号", "标题", "链接", "显示来源名", "采集备注"]
+
+    def cite_sig(aid, src):
+        sub = cites[(cites["回答编号"] == aid) & (cites["来源文件"] == src)]
+        return sorted(tuple(x) for x in sub[sig].itertuples(index=False))
+
+    first = answers[~dup].set_index("回答编号")
+    same, differ = [], []
+    for _, r in answers[dup].iterrows():
+        f0 = first.loc[r["回答编号"]]
+        what = [k for k in ANSWER_COLS[1:] if W._text(f0[k]) != W._text(r[k])]     # 第一列是回答编号本身
+        if cite_sig(r["回答编号"], f0["来源文件"]) != cite_sig(r["回答编号"], r["来源文件"]):
+            what.append("引用")
+        files = f"{f0['来源文件']}、{r['来源文件']}"
+        if what:
+            differ.append(f"{r['回答编号']}（{files}；{'、'.join(what)}不同）")
+        else:
+            same.append(f"{r['回答编号']}（{files}）")
+    if differ:
+        issues["同一个回答编号记了不止一次、内容有出入（只用第一次的记录；请核对，删掉不要的那份）"] = differ
+    if same:
+        notes["同一个回答在几个文件里重复出现、内容完全相同（只用第一次的记录）"] = same
+    return answers[~dup].reset_index(drop=True)
+
+
+def _borrow(x, level, ref):
+    """x 缺的日期（level 为 time）或年份（level 为 md）从 ref 补上；补不上（如 2 月 29 日补到平年）返回 None。"""
+    if level == "time":
+        return datetime.combine(ref.date(), x.time())
+    try:
+        return x.replace(year=ref.year)
+    except ValueError:
+        return None
+
+
+def _duration(start, end):
+    """由开始、结束时间算耗时（分钟），返回 (耗时, 问题, 说明)，没有问题、说明的为 None。
+
+    一端只填了时刻（或只有月日）时，日期（或年份）按另一端补。有一端只填了时刻、结束早于开始的，按过了午夜算。
+    两端都有日期、结束却早于开始的，算问题，不出耗时。耗时超过 C.MAX_MINUTES 分钟的照样给出，但算问题。
+    """
+    if W._text(start) == "" or W._text(end) == "":
+        return None, "没填开始或结束时间", None
+    (s, ls), (e, le) = W.parse_time(start), W.parse_time(end)
+    if s is None or e is None:
+        return None, "开始或结束时间的写法读不出来", None
+    rank = {"time": 0, "md": 1, "full": 2}
+    if rank[ls] < rank[le]:
+        s = _borrow(s, ls, e)
+    elif rank[le] < rank[ls]:
+        e = _borrow(e, le, s)
+    if s is None or e is None:
+        return None, "开始或结束时间的写法读不出来", None
+    note = None
+    if e < s and "time" in (ls, le):
+        e += timedelta(days=1)
+        note = "过了午夜"
+    if e < s:
+        return None, "结束时间早于开始时间", None
+    minutes = round((e - s).total_seconds() / 60, 1)
+    if minutes > C.MAX_MINUTES:
+        return minutes, "超时", note
+    return minutes, None, note
+
+
+def _seq_numbers(cites, issues):
+    """引用序号必须是正整数。没填的、填得不对的，都按行的先后接在这个回答已有的最大序号后面补上。"""
+    raw = cites["序号"]
+    num = pd.to_numeric(raw, errors="coerce")
+    ok = num.notna() & (num >= 1) & (num < 10000) & (num == np.floor(num.fillna(0)))
+    blank = raw == ""
+    bad = ~ok & ~blank
+    if bad.any():
+        issues["引用序号不是正整数（已当作没填，按行的先后补上）"] = [
+            f"{r['回答编号']} 的“{r['序号']}”" for _, r in cites[bad].iterrows()]
+    if blank.any():
+        issues["引用没填序号（已按行的先后补上）"] = sorted(set(cites.loc[blank, "回答编号"]))
+    seq = num.where(ok)
+    miss = seq.isna()
+    if miss.any():
+        top = seq.groupby(cites["回答编号"]).transform("max").fillna(0)
+        seq[miss] = top[miss] + cites[miss].groupby("回答编号").cumcount() + 1
+    return seq.astype("int64")
+
+
 def merge(data_dir=C.DATA_DIR, out_dir=C.OUT_DIR, domain_map=C.DOMAIN_MAP):
     """读 data_dir 里所有记录表，合并成 answers.csv 和 citations.csv，并写一份检查报告。"""
     data_dir, out_dir = Path(data_dir), Path(out_dir)
     files = sorted(p for p in data_dir.glob("*.xlsx") if not p.name.startswith(("~$", "练习")))
     if not files:
         raise SystemExit(f"{data_dir} 里没有记录表（.xlsx）")
-    out_dir.mkdir(parents=True, exist_ok=True)
     dmap = load_domain_map(domain_map)
 
     ans_parts, cit_parts, plans, questions = [], [], {}, None
@@ -122,37 +288,35 @@ def merge(data_dir=C.DATA_DIR, out_dir=C.OUT_DIR, domain_map=C.DOMAIN_MAP):
         raise SystemExit("记录表里还没有回答")
     issues, notes = {}, {}
 
-    # 回答表
+    # 先都整理成文字，下面比对重复的回答时要用
     for k in ANSWER_COLS:
         if k not in answers.columns:
             answers[k] = None
-    for k in ["回答编号", "轮次", "成员", "界面", "账号编号", "题号", "模型与模式", "是否显示引用", "回答全文",
-              "截图文件名", "异常说明"]:
+    for k in ANSWER_TEXT:
         answers[k] = answers[k].map(W._text)
     answers["平台"] = answers["平台"].map(_platform)
     answers["题号"] = answers["题号"].str.upper()
+    for k in CITE_COLS:
+        if k not in cites.columns:
+            cites[k] = None
+        cites[k] = cites[k].map(W._text)
+    cites["序号"] = cites["序号"].map(lambda v: unicodedata.normalize("NFKC", v))
+
     no_id = answers["回答编号"] == ""
     if no_id.any():
         issues["回答没填回答编号（这几行没有用上）"] = [
             f"{r['来源文件']} 里的 {r['题号'] or '?'} {r['平台'] or '?'}" for _, r in answers[no_id].iterrows()]
         answers = answers[~no_id]
-
-    # 同一个回答编号出现不止一次：多半是一份记录表复制成了两个文件。只用第一次出现的记录和它所在文件里的引用
-    dup = answers["回答编号"].duplicated(keep="first")
-    if dup.any():
-        first = answers[~dup].set_index("回答编号")
-        same, differ = [], []
-        for _, r in answers[dup].iterrows():
-            f0 = first.loc[r["回答编号"]]
-            tag = f"{r['回答编号']}（{f0['来源文件']}、{r['来源文件']}）"
-            (same if f0["回答全文"] == r["回答全文"] else differ).append(tag)
-        if differ:
-            issues["同一个回答编号记了不止一次、内容不同（只用第一次的记录，请核对）"] = differ
-        if same:
-            notes["同一个回答在几个文件里重复出现、内容相同（只用第一次的记录）"] = same
-    answers = answers[~dup].reset_index(drop=True)
+    no_aid = cites["回答编号"] == ""
+    if no_aid.any():
+        issues["引用没填回答编号（这几条没有用上）"] = [
+            f"{r['来源文件']}：{r['链接'] or r['标题']}" for _, r in cites[no_aid].iterrows()]
+        cites = cites[~no_aid]
+    answers = _dedupe_answers(answers, cites, issues, notes)
     kept = answers.set_index("回答编号")["来源文件"]
+    cites = cites[cites["回答编号"].map(kept).fillna(cites["来源文件"]) == cites["来源文件"]].reset_index(drop=True)
 
+    # 回答表
     bad_id, conflict = [], []
     for i, row in answers.iterrows():
         parsed = parse_answer_id(row["回答编号"])
@@ -169,18 +333,26 @@ def merge(data_dir=C.DATA_DIR, out_dir=C.OUT_DIR, domain_map=C.DOMAIN_MAP):
     if conflict:
         issues["回答编号和所填字段对不上"] = conflict
 
-    start, end = answers["开始时间"].map(W.parse_time), answers["结束时间"].map(W.parse_time)
-    typed = pd.to_numeric(answers["耗时（分钟）"], errors="coerce")
-    dur = []
-    for s, e, t in zip(start, end, typed):
-        if s and e and e >= s:
-            dur.append(round((e - s).total_seconds() / 60, 1))
-        else:
-            dur.append(None if pd.isna(t) else float(t))
+    # 耗时只按开始、结束时间算；模板里的“耗时（分钟）”是公式，不读
+    dur, t_issues, long_, night = [], {}, [], []
+    for aid, s, e in zip(answers["回答编号"], answers["开始时间"], answers["结束时间"]):
+        minutes, problem, note = _duration(s, e)
+        dur.append(minutes)
+        if problem == "超时":
+            long_.append(f"{aid}（{minutes:g} 分钟）")
+        elif problem:
+            t_issues.setdefault(TIME_ISSUES[problem], []).append(f"{aid}（{W._text(s) or '空'} → {W._text(e) or '空'}）")
+        if note:
+            night.append(aid)
+    issues.update(t_issues)
+    if long_:
+        issues[f"耗时超过 {C.MAX_MINUTES} 分钟（多半是日期或时刻填错了，请核对）"] = long_
+    if night:
+        notes["结束时间过了午夜（耗时按第二天算）"] = night
     answers["耗时（分钟）"] = dur
     answers["引用数"] = pd.to_numeric(answers["引用数"], errors="coerce")
 
-    expected = set()
+    expected, plan = set(), None
     if plans:
         ref = next(iter(plans))
         plan = plans[ref]
@@ -196,8 +368,6 @@ def merge(data_dir=C.DATA_DIR, out_dir=C.OUT_DIR, domain_map=C.DOMAIN_MAP):
             issues["计划里有、但没有记录的回答"] = [f"{m} 缺 {n} 个" for m, n in by_member.items()] + missing
         if extra:
             issues["不在计划里的回答编号（多半是编号写错）"] = extra
-        cols = [k for k in ["成员", "轮次", "序号", "题号", "平台", "界面", "回答编号"] if k in plan.columns]
-        _csv(plan[cols], out_dir / "plan.csv")
 
     qtext = {}
     if questions is not None and len(questions):
@@ -217,28 +387,11 @@ def merge(data_dir=C.DATA_DIR, out_dir=C.OUT_DIR, domain_map=C.DOMAIN_MAP):
         issues["回答全文为空"] = no_text
 
     # 引用表
-    for k in ["回答编号", "序号", "标题", "链接", "显示来源名", "采集备注"]:
-        if k not in cites.columns:
-            cites[k] = None
-    for k in ["回答编号", "标题", "链接", "显示来源名", "采集备注"]:
-        cites[k] = cites[k].map(W._text)
-    no_aid = cites["回答编号"] == ""
-    if no_aid.any():
-        issues["引用没填回答编号（这几条没有用上）"] = [
-            f"{r['来源文件']}：{r['链接'] or r['标题']}" for _, r in cites[no_aid].iterrows()]
-        cites = cites[~no_aid]
-    cites = cites[cites["回答编号"].map(kept).fillna(cites["来源文件"]) == cites["来源文件"]].copy()
-    cites["序号"] = pd.to_numeric(cites["序号"].map(W._text), errors="coerce")
-    no_seq = cites["序号"].isna()
-    if no_seq.any():
-        top = cites.groupby("回答编号")["序号"].transform("max").fillna(0)
-        cites.loc[no_seq, "序号"] = top[no_seq] + cites[no_seq].groupby("回答编号").cumcount() + 1
-        issues["引用没填序号（已按行的先后补上）"] = sorted(set(cites.loc[no_seq, "回答编号"]))
-    cites = cites.reset_index(drop=True)
+    cites["序号"] = _seq_numbers(cites, issues)
     derived = pd.DataFrame([describe(u, dmap) for u in cites["链接"]], index=cites.index,
                            columns=["主机名", "主域名", "注册域名", "域名级（自动）", "规范网址"])
     cites = pd.concat([cites, derived], axis=1)
-    cites["引用编号"] = cites["回答编号"] + "-" + cites["序号"].map(lambda v: str(int(v)))
+    cites["引用编号"] = cites["回答编号"] + "-" + cites["序号"].astype(str)
 
     no_link = cites[cites["链接"] == ""]["引用编号"].tolist()
     if no_link:
@@ -253,6 +406,8 @@ def merge(data_dir=C.DATA_DIR, out_dir=C.OUT_DIR, domain_map=C.DOMAIN_MAP):
     if dup_c:
         issues["同一回答里序号重复（只保留第一条）"] = dup_c
     cites = cites.drop_duplicates(["回答编号", "序号"], keep="first").reset_index(drop=True)
+    if not cites["引用编号"].is_unique:     # 不该发生：序号已经是正整数，又按（回答编号, 序号）去过重
+        raise RuntimeError("引用编号有重复，请把合并检查.md 和记录表交给负责分析脚本的人")
     actual = cites.groupby("回答编号").size()
     stated = answers.set_index("回答编号")["引用数"]
     mism = [f"{aid}（写 {int(n)} 条，记了 {int(actual.get(aid, 0))} 条）"
@@ -265,21 +420,28 @@ def merge(data_dir=C.DATA_DIR, out_dir=C.OUT_DIR, domain_map=C.DOMAIN_MAP):
 
     meta = answers.set_index("回答编号")[["轮次", "成员", "平台", "界面", "题号", "领域", "题型"]]
     cites = cites.join(meta, on="回答编号")
-    _csv(answers, out_dir / "answers.csv")
-    _csv(cites, out_dir / "citations.csv")
 
-    lines = [f"# 合并检查（{datetime.now():%Y-%m-%d %H:%M}）", "",
+    lines = [f"# 合并检查（{_now()}）", "",
              f"- 读取文件：{'、'.join(f.name for f in files)}",
              f"- 回答：记录了 {len(answers)} 个" + (f"，计划 {len(expected)} 个" if expected else ""),
              f"- 引用：{len(cites)} 条，涉及 {cites['规范网址'].replace('', np.nan).nunique()} 个不同网页", ""]
     lines += _issue_lines("需要处理的问题", issues) if issues else ["没有发现需要处理的问题。", ""]
     if notes:
         lines += _issue_lines("说明", notes)
-    (out_dir / "合并检查.md").write_text("\n".join(lines), encoding="utf-8")
+    items = {"answers.csv": _csv_writer(answers), "citations.csv": _csv_writer(cites)}
+    if plan is not None:
+        cols = [k for k in ["成员", "轮次", "序号", "题号", "平台", "界面", "回答编号"] if k in plan.columns]
+        items["plan.csv"] = _csv_writer(plan[cols])
+    items["合并检查.md"] = _text_writer("\n".join(lines))
+    _write_all(out_dir, items)
     return {"answers": len(answers), "citations": len(cites), "issues": issues, "notes": notes}
 
 
 # ---------- 第 2 步：准备标注 ----------
+
+PAGE_COLS = ["规范网址", "链接", "标题", "显示来源名", "主域名", "注册域名", "域名级（自动）", "平台", "领域", "题号",
+             "分层", "被引次数", "页面编号", "分配给", "双人标注"]
+
 
 def _first_nonempty(s):
     for v in s:
@@ -288,26 +450,51 @@ def _first_nonempty(s):
     return ""
 
 
+def _allocation_lines(pages, cites, share, seed):
+    n = len(pages)
+    both = int((pages["分配给"] == "双方").sum())
+    L = [f"# 标注分配（{_now()}）", "",
+         f"- 网页 {n} 个，其中双人标注 {both} 个（{_pct(both / n if n else float('nan'))}）；"
+         f"主标注 {int(pages['分配给'].isin(['主标注', '双方']).sum())} 个，"
+         f"副标注 {int(pages['分配给'].isin(['副标注', '双方']).sum())} 个（都含双人标注的网页）。",
+         f"- 双人标注按“平台×领域”分层，每层抽 {share:.0%}（四舍五入，至少 1 个），随机种子 {seed}；"
+         "其余网页轮流分给两位标注员。",
+         "- 同一个网页被几个平台或领域引用时，只归到第一次出现的那一层（先按轮次 R1、R2、交叉，再按回答编号、序号排序）。"
+         "所以下表的“网页数”是归到这一层的网页，不是这一层的平台引用过的全部网页；最后一列是其中也被别的层引用过的网页。",
+         "- 这份文件和 pages.csv 能看出哪些网页是双人标注，只给项目负责人看，不要发给标注员。", ""]
+    if not n:
+        return L + ["没有可标注的网页：所有回答都没有带链接的引用。", ""]
+    multi = cites.groupby("规范网址")["分层"].nunique()
+    L += ["| 分层 | 网页数 | 双人标注 | 双人比例 | 也被别的层引用 |", "|---|---|---|---|---|"]
+    for s, grp in pages.groupby("分层", sort=True):
+        k = int((grp["分配给"] == "双方").sum())
+        L.append(f"| {s} | {len(grp)} | {k} | {_pct(k / len(grp))} | {int((grp['规范网址'].map(multi) > 1).sum())} |")
+    return L + [""]
+
+
 def prepare(out_dir=C.OUT_DIR, seed=C.SEED, share=C.DOUBLE_SHARE, force=False):
     """按网页去重，分层抽样做双人标注，生成两份标注工作簿。"""
     out_dir = Path(out_dir)
     _need(out_dir / "citations.csv", "merge")
-    targets = [out_dir / f"标注_{who}.xlsx" for who in ("主标注", "副标注")]
-    if any(t.exists() for t in targets) and not force:
+    targets = {who: f"标注_{who}.xlsx" for who in ROLES}
+    if any((out_dir / t).exists() for t in targets.values()) and not force:
         raise SystemExit("标注工作簿已经存在，可能已经有人在填。确实要重新生成，请加 --force（会覆盖）。")
     cites = _read(out_dir / "citations.csv")
     cites = cites[cites["规范网址"] != ""].copy()
+    cites["分层"] = cites["平台"] + "·" + cites["领域"]
     cites["_r"] = cites["轮次"].map(ROUND_ORDER).fillna(3)
     cites["_s"] = pd.to_numeric(cites["序号"], errors="coerce")
-    cites = cites.sort_values(["_r", "回答编号", "_s"])
-    g = cites.groupby("规范网址", sort=False)
-    pages = g.agg(链接=("链接", "first"), 标题=("标题", _first_nonempty), 显示来源名=("显示来源名", _first_nonempty),
-                  主域名=("主域名", "first"), 注册域名=("注册域名", "first"), 自动=("域名级（自动）", "first"),
-                  平台=("平台", "first"), 领域=("领域", "first"), 题号=("题号", "first"),
-                  被引次数=("引用编号", "size")).reset_index()
-    pages = pages.rename(columns={"自动": "域名级（自动）"})
+    cites = cites.sort_values(["_r", "回答编号", "_s"], kind="mergesort")
+    if len(cites):
+        g = cites.groupby("规范网址", sort=False)
+        pages = g.agg(链接=("链接", "first"), 标题=("标题", _first_nonempty), 显示来源名=("显示来源名", _first_nonempty),
+                      主域名=("主域名", "first"), 注册域名=("注册域名", "first"), 自动=("域名级（自动）", "first"),
+                      平台=("平台", "first"), 领域=("领域", "first"), 题号=("题号", "first"), 分层=("分层", "first"),
+                      被引次数=("引用编号", "size")).reset_index()
+        pages = pages.rename(columns={"自动": "域名级（自动）"})
+    else:
+        pages = pd.DataFrame(columns=PAGE_COLS[:-3])
     pages["页面编号"] = [f"P{i:04d}" for i in range(1, len(pages) + 1)]
-    pages["分层"] = pages["平台"] + "·" + pages["领域"]
 
     # 每层（平台×领域）抽 share 做双人标注，至少 1 个；其余轮流分给两人
     rng = np.random.default_rng(seed)
@@ -319,50 +506,139 @@ def prepare(out_dir=C.OUT_DIR, seed=C.SEED, share=C.DOUBLE_SHARE, force=False):
         for pid in ids[:k]:
             assign[pid] = "双方"
         for pid in ids[k:]:
-            assign[pid] = "主标注" if turn % 2 == 0 else "副标注"
+            assign[pid] = ROLES[turn % 2]
             turn += 1
     pages["分配给"] = pages["页面编号"].map(assign)
     pages["双人标注"] = np.where(pages["分配给"] == "双方", "是", "否")
-    _csv(pages, out_dir / "pages.csv")
+    pages = pages[PAGE_COLS]
 
     # 标注工作簿里不显示哪些网页是双人标注
-    for who, path in zip(("主标注", "副标注"), targets):
+    items = {"pages.csv": _csv_writer(pages)}
+    for who, name in targets.items():
         sub = pages[pages["分配给"].isin([who, "双方"])].sort_values(["注册域名", "主域名", "页面编号"])
-        W.write_annotation_workbook(path, sub, who)
+        items[name] = (lambda sub, who: lambda path: W.write_annotation_workbook(path, sub, who))(sub, who)
+    items["标注分配.md"] = _text_writer("\n".join(_allocation_lines(pages, cites, share, seed)))
+    _write_all(out_dir, items)
     return {"pages": len(pages), "double": int((pages["分配给"] == "双方").sum()),
             "主标注": int(pages["分配给"].isin(["主标注", "双方"]).sum()),
             "副标注": int(pages["分配给"].isin(["副标注", "双方"]).sum())}
 
 
-# ---------- 第 3 步：一致性与裁决表 ----------
+# ---------- 读标注、查标注 ----------
 
 NO_GRADE = "（不定级）"
-LABELS = W.ADJ_LABELS
+LABELS = W.ADJ_LABELS                 # 页面能否打开、域名级（人工修正）、内容类型、内容级等级
+FIX, GRADE = "域名级（人工修正）", "内容级等级"
+OTHER = [c for c in W.ANNOT_INPUT if c not in LABELS]       # 付费信号、标注人、备注：不比对，不裁决
+FP_COLS = ["页面编号", "链接"] + [c for c in W.ANNOT_INPUT if c not in ("标注人", "备注")]
+UNRESOLVED = "未裁决"
 
 
-def _missing_labels(df, ids):
-    """该标而没标完的网页：工作簿里找不到这一行，或内容类型、内容级等级没填（“无法打开或其他”可以不定级）。"""
-    have = set(df["页面编号"])
-    absent = [i for i in ids if i not in have]
-    d = df[df["页面编号"].isin(ids)]
-    bad = d[(d["内容类型"] == "") | ((d["内容级等级"] == "") & (d["内容类型"] != C.OTHER_TYPE))]
-    return absent + bad["页面编号"].tolist()
+def _label_errors(lab):
+    """查一组标签填得对不对，返回 [(问题, 填的值)]。lab 要有四项标签；带付费信号的，也一起查。"""
+    o, fix, t, g = lab["页面能否打开"], lab[FIX], lab["内容类型"], lab[GRADE]
+    errs = []
+    if o not in C.YES_NO:
+        errs.append(("“页面能否打开”没填或不是“是”“否”", o))
+    if fix and fix not in C.DOMAIN_GRADE_OPTIONS:
+        errs.append(("“域名级（人工修正）”不在选项里", fix))
+    if t not in C.CONTENT_TYPES:
+        errs.append(("“内容类型”没填或不在选项里", t))
+    if g not in C.GRADES and not (g == "" and t == C.OTHER_TYPE):
+        errs.append((f"“内容级等级”没填或不是 A–D（只有“{C.OTHER_TYPE}”可以空着）", g))
+    if o == "否" and (t != C.OTHER_TYPE or g):
+        errs.append((f"页面打不开，内容类型却不是“{C.OTHER_TYPE}”，或者填了内容级等级", " / ".join(v for v in (t, g) if v)))
+    for k in C.SIGNALS:
+        if k in lab and lab[k] not in ("", *C.YES_NO):
+            errs.append((f"“{k}”只能填“是”“否”或空着", lab[k]))
+    return errs
 
 
-def _read_annotations(out_dir, pages):
-    a = W.read_annotation_workbook(out_dir / "标注_主标注.xlsx")
-    b = W.read_annotation_workbook(out_dir / "标注_副标注.xlsx")
-    miss = {"主标注": _missing_labels(a, pages[pages["分配给"].isin(["主标注", "双方"])]["页面编号"]),
-            "副标注": _missing_labels(b, pages[pages["分配给"].isin(["副标注", "双方"])]["页面编号"])}
-    if any(miss.values()):
-        msg = "；".join(f"{who}还有 {len(v)} 个网页没标完或被删掉了（{_examples(v, 10)}）" for who, v in miss.items() if v)
-        raise SystemExit(f"标注还没完成：{msg}")
-    return a, b
+def _label_problems(df, pages, who):
+    """一位标注员该标的网页有没有标完、填的是不是选项里的值。返回 {问题: [页面编号（填的值）]}。"""
+    todo = pages.loc[pages["分配给"].isin([who, "双方"]), ["页面编号", "链接"]]
+    probs = {}
+
+    def add(title, pid, value=""):
+        probs.setdefault(title, []).append(f"{pid}（{value}）" if value else pid)
+
+    mine = df[df["页面编号"].isin(set(todo["页面编号"]))]
+    counts = mine["页面编号"].value_counts()
+    first = mine.drop_duplicates("页面编号").set_index("页面编号")
+    for pid, link in zip(todo["页面编号"], todo["链接"]):
+        if pid not in first.index:
+            add("工作簿里找不到这个网页（行被删掉了）", pid)
+            continue
+        r = first.loc[pid]
+        if counts[pid] > 1:
+            add("同一个页面编号有不止一行", pid)
+        if r["链接"] != link:
+            add("链接和页面编号对不上（多半是排序时只选了几列）", pid)
+        if all(r[f] == "" for f in LABELS):
+            add("还没标", pid)
+            continue
+        for title, value in _label_errors(r):
+            add(title, pid, value)
+    return probs
 
 
-def _kappa_decision(k):
-    if _nan(k):
-        return "算不出 κ"
+def _read_raw_annotations(out_dir):
+    """两份标注工作簿的原始内容（不去重）；缺一份就返回 None。"""
+    paths = [Path(out_dir) / f"标注_{who}.xlsx" for who in ROLES]
+    if not all(p.exists() for p in paths):
+        return None
+    return [W.read_annotation_workbook(p) for p in paths]
+
+
+def _load_annotations(out_dir, pages):
+    """读两份标注工作簿并检查，有问题就停下并列出来。返回 (原始内容, 主标注, 副标注)，后两个按页面编号去重。"""
+    raw = _read_raw_annotations(out_dir)
+    if raw is None:
+        raise SystemExit("找不到标注工作簿，请先运行 prepare")
+    lines = []
+    for who, df in zip(ROLES, raw):
+        for title, items in _label_problems(df, pages, who).items():
+            lines.append(f"- {who}：{title}（{len(items)} 个）：{_examples(items, 10)}")
+    if lines:
+        raise SystemExit("标注还没完成或有填错的地方，改好后重跑：\n" + "\n".join(lines))
+    a, b = (df.drop_duplicates("页面编号").reset_index(drop=True) for df in raw)
+    return raw, a, b
+
+
+def _double_fp(raw, pages):
+    """双人标注网页四项标签的指纹：kappa 记下，finalize、report 核对。"""
+    ids = set(pages.loc[pages["分配给"] == "双方", "页面编号"])
+    parts = [_sha_frame(df[df["页面编号"].isin(ids)].drop_duplicates("页面编号")[["页面编号"] + LABELS])
+             for df in raw]
+    return _sha("|".join(parts).encode())
+
+
+def _stale_kappa(out_dir, pages=None, raw=None):
+    """kappa.json 过期的原因；没过期返回空字符串。"""
+    out_dir = Path(out_dir)
+    saved = json.loads((out_dir / "kappa.json").read_text(encoding="utf-8")).get("inputs", {})
+    if saved.get("pages.csv") != _sha_file(out_dir / "pages.csv"):
+        return "算一致性之后重新生成过标注工作簿（pages.csv 变了）"
+    raw = raw if raw is not None else _read_raw_annotations(out_dir)
+    if raw is None:
+        return "找不到标注工作簿"
+    pages = pages if pages is not None else _read(out_dir / "pages.csv")
+    if saved.get("双人标注") != _double_fp(raw, pages):
+        return "算一致性之后，双人标注的网页改过标注"
+    return ""
+
+
+# ---------- 第 3 步：一致性与裁决表 ----------
+
+ADJ_FILL = [f"裁决·{f}" for f in LABELS] + ["裁决理由", "裁决人"]
+ADJ_BASIS = ["链接"] + [f"{who}·{f}" for who in ROLES for f in LABELS]
+
+
+def _kappa_decision(ks):
+    ks = [k for k in ks if not _nan(k)]
+    if not ks:
+        return "算不出 κ（双人标注的网页太少，或两人都标成了同一类）：扩大双人标注样本后再看"
+    k = min(ks)
     if k >= C.KAPPA_GOOD:
         return "不低于 0.7：规则直接使用"
     if k >= C.KAPPA_OK:
@@ -370,27 +646,52 @@ def _kappa_decision(k):
     return "低于 0.6：重写规则，换一批样本重测一致性"
 
 
+def _carry_adjudication(path, rows):
+    """沿用旧裁决表里已经填的裁决：只在链接和两人的四项标注都没变时沿用。返回 (新表, 没沿用的页面编号)。"""
+    if not path.exists():
+        return rows, []
+    old = W.read_adjudication_workbook(path)
+    old = old[old["页面编号"] != ""].drop_duplicates("页面编号").set_index("页面编号")
+    dropped = []
+    for i, r in rows.iterrows():
+        pid = r["页面编号"]
+        if pid not in old.index:
+            continue
+        o = old.loc[pid]
+        prefill = {f: o[f"主标注·{f}"] if o[f"主标注·{f}"] == o[f"副标注·{f}"] else "" for f in LABELS}
+        touched = bool(o["裁决理由"] or o["裁决人"]) or any(o[f"裁决·{f}"] != prefill[f] for f in LABELS)
+        if not touched:              # 负责人还没动过这一行
+            continue
+        if all(o[c] == r[c] for c in ADJ_BASIS):
+            for c in ADJ_FILL:
+                rows.at[i, c] = o[c]
+        else:
+            dropped.append(pid)
+    return rows, dropped
+
+
 def kappa(out_dir=C.OUT_DIR):
-    """读两份标注工作簿，算双人标注样本的 κ，把分歧写进裁决表。"""
+    """读两份标注工作簿，算双人标注样本的一致性，把分歧写进裁决表。"""
     out_dir = Path(out_dir)
     _need(out_dir / "pages.csv", "prepare")
     pages = _read(out_dir / "pages.csv")
-    a, b = _read_annotations(out_dir, pages)
+    raw, a, b = _load_annotations(out_dir, pages)
 
     sample = pages[pages["分配给"] == "双方"][["页面编号", "链接", "标题", "主域名", "域名级（自动）"]]
-    m = sample.merge(a, on="页面编号").merge(b, on="页面编号", suffixes=("_主", "_副"))
-    ga = m["内容级等级_主"].replace("", NO_GRADE)
-    gb = m["内容级等级_副"].replace("", NO_GRADE)
-    fix = m[(m["域名级（人工修正）_主"] != "") | (m["域名级（人工修正）_副"] != "")]
+    m = (sample.merge(a[["页面编号"] + LABELS], on="页面编号")
+         .merge(b[["页面编号"] + LABELS], on="页面编号", suffixes=("_主", "_副")))
+    ga = m[GRADE + "_主"].replace("", NO_GRADE)
+    gb = m[GRADE + "_副"].replace("", NO_GRADE)
+    fix = m[(m[FIX + "_主"] != "") | (m[FIX + "_副"] != "")]
     res = {"n": len(m),
            "kappa_type": M.cohen_kappa(m["内容类型_主"], m["内容类型_副"]),
            "kappa_grade": M.cohen_kappa(ga, gb),
            "agree_type": M.agreement(m["内容类型_主"], m["内容类型_副"]),
            "agree_grade": M.agreement(ga, gb),
+           "agree_open": M.agreement(m["页面能否打开_主"], m["页面能否打开_副"]),
            "fix_n": len(fix),
-           "agree_fix": M.agreement(fix["域名级（人工修正）_主"], fix["域名级（人工修正）_副"])}
-    ks = [k for k in (res["kappa_type"], res["kappa_grade"]) if not _nan(k)]
-    res["decision"] = _kappa_decision(min(ks) if ks else float("nan"))
+           "agree_fix": M.agreement(fix[FIX + "_主"], fix[FIX + "_副"])}
+    res["decision"] = _kappa_decision([res["kappa_type"], res["kappa_grade"]])
 
     differs = np.zeros(len(m), dtype=bool)
     for f in LABELS:
@@ -402,29 +703,39 @@ def kappa(out_dir=C.OUT_DIR):
         rows[f"副标注·{f}"] = dis[f + "_副"]
         rows[f"裁决·{f}"] = np.where(dis[f + "_主"] == dis[f + "_副"], dis[f + "_主"], "")
     rows["裁决理由"], rows["裁决人"] = "", ""
-    adj_path = out_dir / "裁决.xlsx"
-    if adj_path.exists():          # 保留已经填好的裁决
-        old = W.read_adjudication_workbook(adj_path).set_index("页面编号")
-        if len(old):
-            for col in [f"裁决·{f}" for f in LABELS] + ["裁决理由", "裁决人"]:
-                filled = rows["页面编号"].map(old[col]).fillna("")
-                rows[col] = np.where(filled != "", filled, rows[col])
-    W.write_adjudication_workbook(adj_path, rows)
+    rows, dropped = _carry_adjudication(out_dir / "裁决.xlsx", rows.reset_index(drop=True))
     res["disagreements"] = len(rows)
-    clean = {k: (None if isinstance(v, float) and math.isnan(v) else v) for k, v in res.items()}
-    (out_dir / "kappa.json").write_text(json.dumps(clean, ensure_ascii=False, indent=1), encoding="utf-8")
-    lines = [f"# 双人标注一致性（{datetime.now():%Y-%m-%d %H:%M}）", "",
+    res["dropped"] = dropped
+    res["inputs"] = {"pages.csv": _sha_file(out_dir / "pages.csv"), "双人标注": _double_fp(raw, pages)}
+
+    lines = [f"# 双人标注一致性（{_now()}）", "",
              f"- 双人标注的网页：{res['n']} 个",
              f"- 内容类型：κ = {_num(res['kappa_type'])}，一致率 {_pct(res['agree_type'])}",
              f"- 内容级等级：κ = {_num(res['kappa_grade'])}，一致率 {_pct(res['agree_grade'])}",
+             f"- 页面能否打开：一致率 {_pct(res['agree_open'])}",
              f"- 域名级人工修正：至少一人填了的 {res['fix_n']} 个网页，一致率 {_pct(res['agree_fix'])}",
              f"- 结论（按两个 κ 中较低的一个）：{res['decision']}",
-             f"- 三项中至少一项有分歧的网页 {len(rows)} 个，已写入裁决.xlsx，请项目负责人裁决。"]
-    (out_dir / "一致性.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+             f"- 四项中至少一项有分歧的网页 {len(rows)} 个，已写入裁决.xlsx，请项目负责人裁决。"]
+    if res["n"] and (_nan(res["kappa_type"]) or _nan(res["kappa_grade"])):
+        lines.append("- κ 显示“—”的，是两人把所有网页都标成了同一类：这时 κ 的公式是 0/0，没有定义，只看一致率；"
+                     "这一项的一致性要等样本里出现不同的类别才能检验。")
+    if dropped:
+        lines += ["", "## 没有沿用的裁决", "",
+                  f"这些网页的链接或两人的标注在上次生成裁决表之后改过，原来填的裁决没有沿用，请重新裁决：{_examples(dropped)}"]
+    clean = {k: (None if _nan(v) else v) for k, v in res.items()}
+    _write_all(out_dir, {"裁决.xlsx": lambda path: W.write_adjudication_workbook(path, rows),
+                         "一致性.md": _text_writer("\n".join(lines) + "\n"),
+                         "kappa.json": _json_writer(clean)})
     return res
 
 
 # ---------- 第 4 步：定稿标签 ----------
+
+ADOPT_FILL = ["采纳情况", "判定人", "备注"]
+INPUT_NAMES = {"answers.csv": "重新合并过记录表", "citations.csv": "重新合并过记录表",
+               "pages.csv": "重新生成过标注工作簿", "domain_map.csv": "改过域名对照表",
+               "标注": "改过标注工作簿", "裁决": "改过裁决表"}
+
 
 def mismatch_flags(domain, ctype, grade, opened=True):
     """一个网页是否评级错配，返回 (严格口径, 宽口径)：1 是，0 不是，None 判断不了（不计入分母）。
@@ -445,25 +756,87 @@ def mismatch_flags(domain, ctype, grade, opened=True):
 
 
 def _final_labels(pid, who, ra, rb, adj):
-    """一个网页的三项标签和来源；双人标注有分歧且裁决没填完时返回 None。"""
+    """一个网页的四项最终标签。返回 (标签, 来源, 问题)：问题为 None 表示没问题，UNRESOLVED 表示裁决还没填完，
+    否则是 [(问题, 填的值)]。单人标注和两人一致的标签，读标注时已经查过。"""
     if who != "双方":
         src = ra if who == "主标注" else rb
-        return {f: src[f] for f in LABELS}, "单人"
+        return {f: src[f] for f in LABELS}, "单人", None
     if all(ra[f] == rb[f] for f in LABELS):
-        return {f: ra[f] for f in LABELS}, "双人一致"
-    r = adj.loc[pid] if pid in adj.index else None
-    lab = {}
-    for f in LABELS:
-        v = r[f"裁决·{f}"] if r is not None else ""
-        if v == W.NO_FIX:
-            v = ""
-        elif not v and ra[f] == rb[f]:
-            v = ra[f]
-        lab[f] = v
-    fix_open = ra[LABELS[0]] != rb[LABELS[0]] and (r is None or r[f"裁决·{LABELS[0]}"] == "")
-    if not lab["内容类型"] or (not lab["内容级等级"] and lab["内容类型"] != C.OTHER_TYPE) or fix_open:
-        return None, "裁决"
-    return lab, "裁决"
+        return {f: ra[f] for f in LABELS}, "双人一致", None
+    if pid not in adj.index:
+        return None, "裁决", UNRESOLVED
+    r = adj.loc[pid]
+    lab = {f: r[f"裁决·{f}"] for f in LABELS}       # 两人一致的项预填过
+    # 空着算没裁决完：页面能否打开、内容类型必填；内容级等级只有“无法打开或其他”可以空着；
+    # 域名级人工修正只要有一人填了就不能空着，不需要修正的选“不修正”
+    undecided = (lab["页面能否打开"] == "" or lab["内容类型"] == ""
+                 or (lab[GRADE] == "" and lab["内容类型"] != C.OTHER_TYPE)
+                 or (lab[FIX] == "" and bool(ra[FIX] or rb[FIX])))
+    if undecided:
+        return None, "裁决", UNRESOLVED
+    if lab[FIX] == W.NO_FIX:
+        lab[FIX] = ""
+    errs = _label_errors(lab)
+    return (None, "裁决", errs) if errs else (lab, "裁决", None)
+
+
+def _annotation_fp(raw):
+    return _sha("|".join(_sha_frame(df[FP_COLS]) for df in raw).encode())
+
+
+def _adjudication_fp(out_dir):
+    path = Path(out_dir) / "裁决.xlsx"
+    if not path.exists():
+        return ""
+    df = W.read_adjudication_workbook(path)
+    return _sha_frame(df[["页面编号"] + [f"裁决·{f}" for f in LABELS]])
+
+
+def _final_inputs(out_dir, domain_map, raw=None):
+    """finalize 用到的全部输入的指纹。"""
+    out_dir = Path(out_dir)
+    raw = raw if raw is not None else _read_raw_annotations(out_dir)
+    return {"answers.csv": _sha_file(out_dir / "answers.csv"), "citations.csv": _sha_file(out_dir / "citations.csv"),
+            "pages.csv": _sha_file(out_dir / "pages.csv"), "domain_map.csv": _sha_file(domain_map),
+            "标注": _annotation_fp(raw) if raw else "", "裁决": _adjudication_fp(out_dir)}
+
+
+def _stale_final(out_dir, domain_map):
+    """定稿结果过期的原因；没过期返回空字符串。"""
+    fj = Path(out_dir) / "finalize.json"
+    if not fj.exists():
+        return "找不到 finalize.json"
+    saved = json.loads(fj.read_text(encoding="utf-8")).get("inputs", {})
+    now = _final_inputs(out_dir, domain_map)
+    changed = list(dict.fromkeys(INPUT_NAMES[k] for k in now if saved.get(k) != now[k]))
+    return ("定稿之后" + "、".join(changed)) if changed else ""
+
+
+def _same_text(x, y):
+    norm = lambda s: "\n".join(line.rstrip() for line in str(s).replace("\r\n", "\n").replace("\r", "\n").split("\n"))
+    return norm(x).strip() == norm(y).strip()
+
+
+def _carry_adoption(path, rows):
+    """沿用旧采纳判定表里已经填的判定：只在链接和回答全文都没变时沿用。返回 (新表, 没沿用的引用编号)。"""
+    if not path.exists():
+        return rows, []
+    old = W.read_adoption_workbook(path)
+    old = old[old["引用编号"] != ""].drop_duplicates("引用编号").set_index("引用编号")
+    dropped = []
+    for i, r in rows.iterrows():
+        cid = r["引用编号"]
+        if cid not in old.index:
+            continue
+        o = old.loc[cid]
+        if not any(o[c] for c in ADOPT_FILL):
+            continue
+        if o["链接"] == r["链接"] and _same_text(o["回答全文"], r["回答全文"]):
+            for c in ADOPT_FILL:
+                rows.at[i, c] = o[c]
+        else:
+            dropped.append(cid)
+    return rows, dropped
 
 
 def finalize(out_dir=C.OUT_DIR, domain_map=C.DOMAIN_MAP):
@@ -471,50 +844,61 @@ def finalize(out_dir=C.OUT_DIR, domain_map=C.DOMAIN_MAP):
     out_dir = Path(out_dir)
     _need(out_dir / "kappa.json", "kappa")
     pages = _read(out_dir / "pages.csv")
-    a, b = _read_annotations(out_dir, pages)
+    raw, a, b = _load_annotations(out_dir, pages)
+    why = _stale_kappa(out_dir, pages, raw)
+    if why:
+        raise SystemExit(f"{why}，请先重跑 kappa（标注没变的网页，已经填的裁决会沿用）")
+    inputs = _final_inputs(out_dir, domain_map, raw)
     a, b = a.set_index("页面编号"), b.set_index("页面编号")
     adj_path = out_dir / "裁决.xlsx"
-    adj = W.read_adjudication_workbook(adj_path).set_index("页面编号") if adj_path.exists() else pd.DataFrame()
+    adj = W.read_adjudication_workbook(adj_path) if adj_path.exists() else pd.DataFrame(columns=W.ADJ_COLS)
+    adj = adj[adj["页面编号"] != ""].drop_duplicates("页面编号").set_index("页面编号")
     dmap = load_domain_map(domain_map)
 
-    other = [c for c in W.ANNOT_INPUT if c not in LABELS]
-    out, unresolved = [], []
+    out, unresolved, invalid = [], [], {}
     for _, p in pages.iterrows():
         pid, who = p["页面编号"], p["分配给"]
         ra = a.loc[pid] if pid in a.index else None
         rb = b.loc[pid] if pid in b.index else None
-        lab, how = _final_labels(pid, who, ra, rb, adj)
-        if lab is None:
+        lab, how, prob = _final_labels(pid, who, ra, rb, adj)
+        if prob == UNRESOLVED:
             unresolved.append(pid)
+            continue
+        if prob:
+            for title, value in prob:
+                invalid.setdefault(title, []).append(f"{pid}（{value}）" if value else pid)
             continue
         src = ra if who != "副标注" else rb
         row = {"页面编号": pid, **lab, "标签来源": how}
-        for f in other:
+        for f in OTHER:
             v = src[f]
             if not v and who == "双方":
                 v = rb[f]
             row[f] = v
         out.append(row)
-    if unresolved:
-        raise SystemExit(f"裁决.xlsx 还有 {len(unresolved)} 个网页没裁决完：{_examples(unresolved, 10)}")
+    if unresolved or invalid:
+        msg = []
+        if unresolved:
+            msg.append(f"裁决.xlsx 还有 {len(unresolved)} 个网页没裁决完：{_examples(unresolved, 10)}")
+        msg += [f"裁决.xlsx 里{t}：{_examples(v, 10)}" for t, v in invalid.items()]
+        raise SystemExit("\n".join(msg))
 
-    final = pages.drop(columns=["域名级（自动）"]).merge(pd.DataFrame(out), on="页面编号")
+    labels = pd.DataFrame(out, columns=["页面编号", *LABELS, "标签来源", *OTHER])
+    final = pages.drop(columns=["域名级（自动）"]).merge(labels, on="页面编号")
     final["域名级（自动）"] = [auto_grade(m, r, dmap) for m, r in zip(final["主域名"], final["注册域名"])]
-    manual = final["域名级（人工修正）"]
+    manual = final[FIX]
     final["域名级（最终）"] = np.where(manual != "", manual, final["域名级（自动）"])
-    opened = ~((final["页面能否打开"] == "否") | ((final["内容类型"] == C.OTHER_TYPE) & (final["内容级等级"] == "")))
+    opened = ~((final["页面能否打开"] == "否") | ((final["内容类型"] == C.OTHER_TYPE) & (final[GRADE] == "")))
     flags = [mismatch_flags(d, t, g, o) for d, t, g, o in
-             zip(final["域名级（最终）"], final["内容类型"], final["内容级等级"], opened)]
+             zip(final["域名级（最终）"], final["内容类型"], final[GRADE], opened)]
     final["错配（严格口径）"] = pd.array([f[0] for f in flags], dtype="Int64")
     final["错配（宽口径）"] = pd.array([f[1] for f in flags], dtype="Int64")
-    _csv(final, out_dir / "pages_final.csv")
 
     cites = _read(out_dir / "citations.csv")
     cites["域名级（自动）"] = [auto_grade(m, r, dmap) for m, r in zip(cites["主域名"], cites["注册域名"])]
-    keep = ["规范网址", "页面编号", "域名级（人工修正）", "域名级（最终）", "页面能否打开", "内容类型", "内容级等级",
-            "免责声明", "商讯或企业资讯频道", "推广或广告字样", "联系方式或购买引导", "错配（严格口径）", "错配（宽口径）"]
+    keep = ["规范网址", "页面编号", FIX, "域名级（最终）", "页面能否打开", "内容类型", GRADE, *C.SIGNALS,
+            "错配（严格口径）", "错配（宽口径）"]
     cf = cites.merge(final[keep], on="规范网址", how="left")
-    _csv(cf, out_dir / "citations_final.csv")
 
     answers = _read(out_dir / "answers.csv").set_index("回答编号")
     s = pd.to_numeric(cf["错配（严格口径）"], errors="coerce") == 1
@@ -525,20 +909,13 @@ def finalize(out_dir=C.OUT_DIR, domain_map=C.DOMAIN_MAP):
         "问题": hit["回答编号"].map(answers["问题"]), "页面编号": hit["页面编号"], "页面标题": hit["标题"],
         "链接": hit["链接"],
         "错配口径": np.select([s[hit.index] & w[hit.index], s[hit.index]], ["严格、宽", "严格"], "宽"),
-        "回答全文": hit["回答编号"].map(answers["回答全文"])})
+        "回答全文": hit["回答编号"].map(answers["回答全文"])}).reset_index(drop=True)
     rows["采纳情况"], rows["判定人"], rows["备注"] = "", "", ""
-    adopt_path = out_dir / "采纳判定.xlsx"
-    if adopt_path.exists():        # 保留已经填好的判定
-        old = W.read_adoption_workbook(adopt_path).set_index("引用编号")
-        if len(old):
-            for col in ("采纳情况", "判定人", "备注"):
-                filled = rows["引用编号"].map(old[col]).fillna("")
-                rows[col] = np.where(filled != "", filled, rows[col])
-    W.write_adoption_workbook(adopt_path, rows)
+    rows, adopt_dropped = _carry_adoption(out_dir / "采纳判定.xlsx", rows)
 
     # 定稿检查：不挡流程，但要人看一眼
     n_src = final["标签来源"].value_counts()
-    L = [f"# 定稿检查（{datetime.now():%Y-%m-%d %H:%M}）", "",
+    L = [f"# 定稿检查（{_now()}）", "",
          f"- 网页 {len(final)} 个：单人标注 {n_src.get('单人', 0)}，双人一致 {n_src.get('双人一致', 0)}，"
          f"裁决 {n_src.get('裁决', 0)}",
          f"- 严格口径错配 {int((final['错配（严格口径）'] == 1).sum())} 个网页，"
@@ -550,8 +927,8 @@ def finalize(out_dir=C.OUT_DIR, domain_map=C.DOMAIN_MAP):
               "这些网页的域名级（最终）还是“待定”或“按账号判断”。在标注工作簿的“域名级（人工修正）”里填上等级，"
               "或者把网站加进 pilot/domain_map.csv，再运行 finalize。", ""]
         L += [f"- {d}（{g}）：{n} 个网页" for (d, g), n in by.items()] + [""]
-    fixed = final[(final["域名级（人工修正）"] != "") & (final["域名级（自动）"] != C.BY_ACCOUNT)]
-    vals = fixed.groupby("主域名")["域名级（人工修正）"].agg(lambda x: sorted(set(x)))
+    fixed = final[(final[FIX] != "") & (final["域名级（自动）"] != C.BY_ACCOUNT)]
+    vals = fixed.groupby("主域名")[FIX].agg(lambda x: sorted(set(x)))
     vals = vals[vals.map(len) > 1]
     if len(vals):
         L += ["## 同一个网站的域名级人工修正不一致", "",
@@ -560,12 +937,19 @@ def finalize(out_dir=C.OUT_DIR, domain_map=C.DOMAIN_MAP):
     uncovered = cf[(cf["规范网址"] != "") & cf["页面编号"].isna()]
     if len(uncovered):
         L += ["## 不在标注范围内的引用", "",
-              f"有 {len(uncovered)} 条引用的网页不在 pages.csv 里（多半是 prepare 之后又加了记录表），"
-              "它们没有标注，不计入错配分析。", ""]
-    (out_dir / "定稿检查.md").write_text("\n".join(L), encoding="utf-8")
+              f"有 {len(uncovered)} 条引用的网页不在 pages.csv 里（多半是 prepare 之后又重新合并过，有了新链接），"
+              f"它们没有标注，不计入错配分析：{_examples(uncovered['引用编号'], 10)}", ""]
+    if adopt_dropped:
+        L += ["## 没有沿用的采纳判定", "",
+              f"这些引用的链接或回答全文在上次判定之后改过，原来的判定没有沿用，请重新判定：{_examples(adopt_dropped)}", ""]
+    _write_all(out_dir, {"pages_final.csv": _csv_writer(final), "citations_final.csv": _csv_writer(cf),
+                         "采纳判定.xlsx": lambda path: W.write_adoption_workbook(path, rows),
+                         "定稿检查.md": _text_writer("\n".join(L)),
+                         "finalize.json": _json_writer({"time": _now(), "inputs": inputs})})
     return {"pages": len(final), "strict_pages": int((final["错配（严格口径）"] == 1).sum()),
             "broad_pages": int((final["错配（宽口径）"] == 1).sum()), "adoption_rows": len(rows),
-            "pending_domain": len(pending), "uncovered_citations": len(uncovered)}
+            "pending_domain": len(pending), "uncovered_citations": len(uncovered),
+            "adoption_dropped": len(adopt_dropped)}
 
 
 # ---------- 第 5 步：报告 ----------
@@ -611,21 +995,123 @@ def _share(s, value):
     return float((s == value).mean()) if len(s) else None
 
 
-def report(out_dir=C.OUT_DIR, b=C.BOOTSTRAP_B, seed=C.SEED, note=None):
-    """生成《预实验分析报告》。标注没定稿时，只出不依赖标注的部分。note 是写在报告开头的提示。"""
+def _ci_text(p, lo, hi, n_q):
+    """置信区间的写法。所有题的取值都一样（或只有一道题）时，按题重抽样的区间退化成一个点，
+    这时标“退化”，比例为 0 或 1 的再按 3/n 法则（n 为题数）粗估另一端。"""
+    if _nan(lo):
+        return "—", False
+    if lo == hi:
+        if p == 0 and n_q:
+            return f"退化（上界约 {_pct(min(1.0, 3 / n_q))}）", True
+        if p == 1 and n_q:
+            return f"退化（下界约 {_pct(max(0.0, 1 - 3 / n_q))}）", True
+        return "退化", True
+    return f"{_pct(lo)}–{_pct(hi)}", False
+
+
+def _adoption_lines(ad):
+    """采纳判定的几行文字：分别报三种结果的条数，比例只在能判断的记录里算，“无法判断”另给上下界。"""
+    if not len(ad):
+        return ["- 采纳判定：没有错配页面的引用，不需要判定。"]
+    v = ad["采纳情况"]
+    yes, no, unk = (int((v == x).sum()) for x in C.ADOPTION)
+    pending = int((v == "").sum())
+    bad = ad[(v != "") & ~v.isin(C.ADOPTION)]
+    done = yes + no + unk
+    L = [f"- 采纳判定：错配页面的引用 {len(ad)} 条，已判 {done} 条：{C.ADOPTION[0]} {yes}，{C.ADOPTION[1]} {no}，"
+         f"{C.ADOPTION[2]} {unk}" + (f"；还有 {pending} 条没判" if pending else "") + "。"]
+    if yes + no:
+        line = f"- 能判断的 {yes + no} 条里，复述了品牌或主张的占 {_pct(yes / (yes + no))}"
+        if unk:
+            line += (f"；把“{C.ADOPTION[2]}”的 {unk} 条全算作没复述、全算作复述，比例在 "
+                     f"{_pct(yes / done)}–{_pct((yes + unk) / done)} 之间")
+        L.append(line + "。")
+    elif done:
+        L.append("- 已判的都是“无法判断”，算不出复述的比例。")
+    if len(bad):
+        L.append(f"- 另有 {len(bad)} 条填的不是选项里的值，没有计入："
+                 f"{_examples([f'{c}（{x}）' for c, x in zip(bad['引用编号'], bad['采纳情况'])], 10)}")
+    L.append("- 这里只看错配页面；引用不等于采纳。")
+    return L
+
+
+def _planning_p(p, n):
+    """规划用的错配比例和说明。p 为 0 或 1 时公式用不了，按 3/n 法则取单侧 95% 界；n 太小、3/n 不低于 0.5 时，
+    取最保守的 p = 0.5（这时 p(1−p) 最大）。"""
+    if 0 < p < 1:
+        return p, None
+    u = 3 / n
+    if p == 0:
+        if u < 0.5:
+            return u, f"第 1 轮没有发现宽口径错配，公式用不了 p = 0；按 3/n 法则取单侧 95% 上限 p = {_pct(u)} 作为规划值。"
+        return 0.5, f"第 1 轮没有发现宽口径错配，但只有 {n} 条，3/n 法则给出的上限超过 50%；按最保守的 p = 50% 规划。"
+    if u < 0.5:
+        return 1 - u, (f"第 1 轮的 A/B 引用全部错配，公式用不了 p = 1；按 3/n 法则取单侧 95% 下限 p = {_pct(1 - u)} "
+                       "作为规划值。")
+    return 0.5, f"第 1 轮的 A/B 引用全部错配，但只有 {n} 条，3/n 法则给出的下限低于 50%；按最保守的 p = 50% 规划。"
+
+
+def _sample_size_lines(r1, n_q):
+    """正式实验样本量的几行文字。r1 是第 1 轮网页版、宽口径能判断的 A/B 引用；n_q 是第 1 轮网页版完成的题数，
+    没有 A/B 引用的题也算在内，是每题条数 m 的分母。"""
+    n = len(r1)
+    if not n or not n_q:
+        return ["第 1 轮网页版没有已标注的 A/B 引用，暂时算不出。"]
+    p_obs = float(r1["错配（宽口径）"].mean())
+    m = n / n_q
+    rho = M.icc_binary(r1, "题号", "错配（宽口径）")
+    L = [f"按第 1 轮网页版估计：完成 {n_q} 道题，能判断错配的 A/B 引用 {n} 条，每题 m = {_num(m, 1)} 条"
+         f"（{len(C.PLATFORMS)} 个平台合计，没有 A/B 引用的题也算在分母里）；宽口径错配 p = {_pct(p_obs)}，"
+         f"题内相关 ρ = {_num(rho)}。"]
+    p, why = _planning_p(p_obs, n)
+    if why:
+        L.append(why)
+    if _nan(rho):
+        L.append("ρ 算不出（有 A/B 引用的题不到 2 道、每题只有 1 条，或者取值全都一样），下面暂按 ρ = 0 计算，"
+                 "得到的是所需题数的下限；正式实验开始前用更多数据重算。")
+        rho = 0.0
+    L.append("")
+    for d in C.MARGINS:
+        s = M.sample_size(p, d, m, rho, z=C.Z)
+        L.append(f"- 置信区间半宽 {d * 100:.0f} 个百分点：需要约 {s['n']} 条 A/B 引用"
+                 f"（DEFF = {s['deff']:.2f}），约 {s['questions']} 道题")
+    L.append("- 正式阶段平台数变化时，每题条数 m 按平台数等比例调整后再算。")
+    return L
+
+
+def report(out_dir=C.OUT_DIR, b=C.BOOTSTRAP_B, seed=C.SEED, note=None, domain_map=C.DOMAIN_MAP):
+    """生成《预实验分析报告》。标注没定稿或定稿结果过期时，只出不依赖标注的部分。note 是写在报告开头的提示。"""
     out_dir = Path(out_dir)
     _need(out_dir / "answers.csv", "merge")
     answers = _read(out_dir / "answers.csv")
+    warn = []
     final_path = out_dir / "citations_final.csv"
-    labeled = final_path.exists()
+    labeled = stale = False
+    if final_path.exists():
+        why = _stale_final(out_dir, domain_map)
+        if why:
+            stale = True
+            warn.append(f"定稿结果已经过期（{why}），这次报告不含第 4、5 部分。请重跑 finalize"
+                        "（它提示要先重跑 kappa 的，先重跑 kappa），再出报告。")
+        else:
+            labeled = True
+    kinfo = None
+    if (out_dir / "kappa.json").exists() and (out_dir / "pages.csv").exists():
+        why = _stale_kappa(out_dir)
+        if why:
+            warn.append(f"一致性结果已经过期（{why}），这次报告不含一致性；请重跑 kappa。")
+        else:
+            kinfo = json.loads((out_dir / "kappa.json").read_text(encoding="utf-8"))
     cites = _read(final_path if labeled else out_dir / "citations.csv")
     cites = cites[cites["链接"] != ""]
     decisions = []
-    L = [f"# 预实验分析报告（{datetime.now():%Y-%m-%d %H:%M} 自动生成）", ""]
+    L = [f"# 预实验分析报告（{_now()} 自动生成）", ""]
     if note:
         L += [f"> {note}", ""]
-    L += [f"回答 {len(answers)} 个，引用 {len(cites)} 条，涉及 {cites['规范网址'].nunique()} 个不同网页。"
-          + ("" if labeled else "标注还没定稿，第 4、5 部分暂缺。"), ""]
+    for w in warn:
+        L += [f"> 注意：{w}", ""]
+    gap = "" if labeled else ("定稿结果已经过期，第 4、5 部分暂缺。" if stale else "标注还没定稿，第 4、5 部分暂缺。")
+    L += [f"回答 {len(answers)} 个，引用 {len(cites)} 条，涉及 {cites['规范网址'].nunique()} 个不同网页。" + gap, ""]
 
     # 1. 能不能稳定采到引用
     L += ["## 1. 能不能稳定采到引用", "",
@@ -643,7 +1129,6 @@ def report(out_dir=C.OUT_DIR, b=C.BOOTSTRAP_B, seed=C.SEED, note=None):
 
     # 2. 结果随时间变化有多大
     pairs = _pair_jaccards(answers, _sets(cites))
-    _csv(pairs, out_dir / "重合度明细.csv")
     two = pairs[pairs["类型"] == "两轮"]
     med_two = _median(two["J"])
     if math.isnan(med_two):
@@ -702,13 +1187,15 @@ def report(out_dir=C.OUT_DIR, b=C.BOOTSTRAP_B, seed=C.SEED, note=None):
           f"不算这部分，覆盖率是 {_pct(covered_rest)}，{rule_cov}。"]
     if len(unmatched):
         L.append("- 查不到等级、被引最多的网站：" + "、".join(f"{d}（{n}）" for d, n in unmatched.items()))
-    kj = out_dir / "kappa.json"
-    if kj.exists():
-        k = json.loads(kj.read_text(encoding="utf-8"))
+    if kinfo:
+        k = kinfo
         L += [f"- 双人标注 {k['n']} 个网页：内容类型 κ = {_num(k['kappa_type'])}（一致率 {_pct(k['agree_type'])}），"
               f"内容级等级 κ = {_num(k['kappa_grade'])}（一致率 {_pct(k['agree_grade'])}）；"
+              f"页面能否打开一致率 {_pct(k.get('agree_open'))}；"
               f"域名级人工修正一致率 {_pct(k.get('agree_fix'))}（{k.get('fix_n', 0)} 个网页）",
               f"- 结论：{k['decision']}"]
+        if k["n"] and (_nan(k["kappa_type"]) or _nan(k["kappa_grade"])):
+            L.append("- κ 显示“—”的，是两人把所有网页都标成了同一类，κ 没有定义，只看一致率。")
         decisions.append(("标注一致性", f"类型 {_num(k['kappa_type'])}，等级 {_num(k['kappa_grade'])}", k["decision"]))
     L.append("")
 
@@ -723,9 +1210,14 @@ def report(out_dir=C.OUT_DIR, b=C.BOOTSTRAP_B, seed=C.SEED, note=None):
         hi = cf[cf["域名级（最终）"].isin(["A", "B"])]
         dedup = cf.drop_duplicates(["题号", "规范网址"])
         hi_dedup = hi.drop_duplicates(["题号", "规范网址"])
+        degenerate = False
 
         def ci(df, col):
-            return M.bootstrap_proportion(df, "题号", col, b=b, seed=seed)
+            nonlocal degenerate
+            p, lo, hi_ = M.bootstrap_proportion(df, "题号", col, b=b, seed=seed)
+            text, deg = _ci_text(p, lo, hi_, df.loc[df[col].notna(), "题号"].nunique())
+            degenerate |= deg
+            return _pct(p), text
 
         L += ["## 4. 评级错配有多常见", "",
               "比例的 95% 置信区间按题整组重抽样（bootstrap）。“去重”指同一道题里重复出现的网页只算一次。"
@@ -733,9 +1225,12 @@ def report(out_dir=C.OUT_DIR, b=C.BOOTSTRAP_B, seed=C.SEED, note=None):
               "| 范围 | 条数 | 严格口径 | 95% 区间 | 宽口径 | 95% 区间 |", "|---|---|---|---|---|---|"]
         for name, df in (("全部引用", cf), ("全部引用（去重）", dedup),
                          ("域名级 A/B 的引用", hi), ("域名级 A/B 的引用（去重）", hi_dedup)):
-            ps, ls, hs = ci(df, "错配（严格口径）")
-            pb, lb, hb = ci(df, "错配（宽口径）")
-            L.append(f"| {name} | {len(df)} | {_pct(ps)} | {_pct(ls)}–{_pct(hs)} | {_pct(pb)} | {_pct(lb)}–{_pct(hb)} |")
+            ps, cs = ci(df, "错配（严格口径）")
+            pb, cb = ci(df, "错配（宽口径）")
+            L.append(f"| {name} | {len(df)} | {ps} | {cs} | {pb} | {cb} |")
+        if degenerate:
+            L += ["", "“退化”：所有题的取值都一样（或只有一道题），按题重抽样得不到区间，不能据此认为真实比例的上下界就是这个数。"
+                  "括号里是按 3/n 法则（n 为题数）粗估的另一端，偏保守。"]
         strict_pages = cf[cf["错配（严格口径）"] == 1]["规范网址"].nunique()
         strict_pairs = len(dedup[dedup["错配（严格口径）"] == 1])
         if strict_pages >= C.STRICT_CASES_MIN:
@@ -757,45 +1252,17 @@ def report(out_dir=C.OUT_DIR, b=C.BOOTSTRAP_B, seed=C.SEED, note=None):
             L.append("- 宽口径错配的内容类型：" + "、".join(f"{t}（{n}）" for t, n in by_type.items()))
         adopt_path = out_dir / "采纳判定.xlsx"
         if adopt_path.exists():
-            ad = W.read_adoption_workbook(adopt_path)
-            done = ad[ad["采纳情况"] != ""]
-            if len(done):
-                share = (done["采纳情况"] == C.ADOPTED).mean()
-                counts = done.groupby("采纳情况").size()
-                L += ["", f"- 采纳判定：已判 {len(done)} / {len(ad)} 条，回答复述了错配页面品牌或主张的占 {_pct(share)}"
-                      f"（{'、'.join(f'{k} {v}' for k, v in counts.items())}）。引用不等于采纳，这里只看错配页面。"]
-            else:
-                L += ["", f"- 采纳判定：{len(ad)} 条待判定"]
+            L += [""] + _adoption_lines(W.read_adoption_workbook(adopt_path))
         L.append("")
 
         # 5. 正式样本量
-        r1 = hi[(hi["轮次"] == "R1") & (hi["界面"] == "网页")].copy()
+        r1 = hi[(hi["轮次"] == "R1") & (hi["界面"] == "网页")]
         r1 = r1[r1["错配（宽口径）"].notna()]
-        n_q = r1["题号"].nunique()
-        L += ["## 5. 正式实验的样本量", ""]
-        if n_q and len(r1):
-            p = float(r1["错配（宽口径）"].mean())
-            m = len(r1) / n_q
-            rho = M.icc_binary(r1, "题号", "错配（宽口径）")
-            L.append(f"按第 1 轮网页版的 A/B 引用估计：p = {_pct(p)}（宽口径），每题 m = {_num(m, 1)} 条"
-                     f"（{len(C.PLATFORMS)} 个平台合计），题内相关 ρ = {_num(rho)}。")
-            if p == 0:
-                p = 3 / len(r1)
-                L.append(f"第 1 轮没有发现宽口径错配，公式用不了 p = 0；按 3/n 法则取单侧 95% 上限 p = {_pct(p)} 作为规划值。")
-            L.append("")
-            for d in C.MARGINS:
-                s = M.sample_size(p, d, m, 0.0 if _nan(rho) else rho, z=C.Z)
-                if s:
-                    L.append(f"- 置信区间半宽 {d * 100:.0f} 个百分点：需要约 {s['n']} 条 A/B 引用"
-                             f"（DEFF = {s['deff']:.2f}），约 {s['questions']} 道题")
-            L.append("- 正式阶段平台数变化时，每题条数 m 按平台数等比例调整后再算。")
-        else:
-            L.append("第 1 轮网页版没有已标注的 A/B 引用，暂时算不出。")
-        L.append("")
+        web1 = answers[(answers["轮次"] == "R1") & (answers["界面"] == "网页")]
+        L += ["## 5. 正式实验的样本量", ""] + _sample_size_lines(r1, web1["题号"].nunique()) + [""]
 
     # 汇总
     L += ["## 决策汇总", "", "| 指标 | 结果 | 结论 |", "|---|---|---|"]
     L += [f"| {a} | {b_} | {c} |" for a, b_, c in decisions]
-    path = out_dir / "预实验分析报告.md"
-    path.write_text("\n".join(L) + "\n", encoding="utf-8")
-    return path
+    _write_all(out_dir, {"重合度明细.csv": _csv_writer(pairs), "预实验分析报告.md": _text_writer("\n".join(L) + "\n")})
+    return out_dir / "预实验分析报告.md"

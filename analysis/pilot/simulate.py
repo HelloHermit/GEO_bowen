@@ -24,7 +24,7 @@ NAMES = {"成员1": "队员甲", "成员2": "队员乙", "成员3": "队员丙",
 NOTE = "模拟数据：由 analysis/pilot/simulate.py 随机生成，只用来检查脚本，不代表任何真实结果。"
 MARKER = "模拟数据说明.txt"
 POOL = 16                      # 每道题的候选网页数
-SIGNALS = ["免责声明", "商讯或企业资讯频道", "推广或广告字样", "联系方式或购买引导"]
+SIGNALS = C.SIGNALS
 
 GOV = [("www.nhc.gov.cn", "国家卫生健康委员会"), ("www.nmpa.gov.cn", "国家药品监督管理局"),
        ("www.pbc.gov.cn", "中国人民银行"), ("www.csrc.gov.cn", "中国证监会"), ("www.moe.gov.cn", "教育部"),
@@ -117,11 +117,13 @@ def _wsample(rng, items, weights, k):
 
 
 def _variant(rng, url):
-    """有时给网址加上统计参数，检验去重。"""
+    """有时给网址加上规范网址会去掉的统计参数，检验去重。微信公众号的 chksm、scene 只在公众号文章上加。"""
     if rng.random() >= 0.2:
         return url
-    extra = rng.choice(["utm_source=doubao", "spm=a2c4g.1000", "from=yuanbao", "chksm=8f3a&scene=21"])
-    return url + ("&" if "?" in url else "?") + extra
+    extras = ["utm_source=doubao", "spm=a2c4g.1000", "share_source=copy_web"]
+    if "mp.weixin.qq.com" in url:
+        extras.append("chksm=8f3a&scene=21")
+    return url + ("&" if "?" in url else "?") + rng.choice(extras)
 
 
 def make_member_workbooks(data_dir, seed=C.SEED, template=C.TEMPLATE, domain_map=C.DOMAIN_MAP, glitches=True):
@@ -277,7 +279,8 @@ def fill_adjudication(out_dir, truth):
     ws = wb["裁决"]
     for r, link, col in _rows_with(ws, "链接"):
         t = truth[normalize_url(link)]
-        for name, v in (("裁决·域名级（人工修正）", t["域名级（人工修正）"] or W.NO_FIX),
+        for name, v in (("裁决·页面能否打开", t["页面能否打开"]),
+                        ("裁决·域名级（人工修正）", t["域名级（人工修正）"] or W.NO_FIX),
                         ("裁决·内容类型", t["内容类型"]), ("裁决·内容级等级", t["内容级等级"] or None),
                         ("裁决理由", "模拟裁决"), ("裁决人", "负责人")):
             ws.cell(row=r, column=col[name]).value = v

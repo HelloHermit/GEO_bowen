@@ -1,5 +1,6 @@
 """Excel 读写：读队员的记录表；写和读标注工作簿、裁决表、采纳判定表。"""
 import math
+import unicodedata
 from datetime import date, datetime, time
 
 import pandas as pd
@@ -73,20 +74,38 @@ def read_member_workbook(path):
     return a, c, p, q
 
 
+# 开始、结束时间能读的写法和它带的信息：full 有年月日，md 只有月日，time 只有时刻
+_TIME_FORMATS = [
+    ("%Y-%m-%d %H:%M", "full"), ("%Y-%m-%d %H:%M:%S", "full"), ("%Y/%m/%d %H:%M", "full"),
+    ("%Y/%m/%d %H:%M:%S", "full"), ("%Y年%m月%d日 %H:%M", "full"), ("%Y年%m月%d日%H:%M", "full"),
+    ("%m-%d %H:%M", "md"), ("%m/%d %H:%M", "md"), ("%m月%d日 %H:%M", "md"), ("%m月%d日%H:%M", "md"),
+    ("%H:%M", "time"), ("%H:%M:%S", "time"),
+]
+PLACEHOLDER_DAY = date(2000, 1, 1)   # 只填了时刻时先放在这一天，由 merge 按另一端补日期
+
+
 def parse_time(v):
-    """把开始、结束时间转成 datetime；读不出来返回 None。只填了时刻的，日期按 1900-01-01 算。"""
+    """把开始、结束时间转成 (datetime, 精度)。精度是 "full"（有年月日）、"md"（只有月日，年份先按 2000 年）
+    或 "time"（只有时刻，日期先按 2000-01-01）；读不出来返回 (None, None)。全角数字和冒号也认。"""
     if isinstance(v, datetime):
-        return v
+        return v, "full"
+    if isinstance(v, date):
+        return datetime.combine(v, time()), "full"
     if isinstance(v, time):
-        return datetime.combine(date(1900, 1, 1), v)
-    s = _text(v)
-    for fmt in ("%Y-%m-%d %H:%M", "%Y-%m-%d %H:%M:%S", "%Y/%m/%d %H:%M", "%Y/%m/%d %H:%M:%S", "%m-%d %H:%M",
-                "%H:%M", "%H:%M:%S"):
+        return datetime.combine(PLACEHOLDER_DAY, v), "time"
+    s = " ".join(unicodedata.normalize("NFKC", _text(v)).split())
+    if not s:
+        return None, None
+    for fmt, level in _TIME_FORMATS:
         try:
-            return datetime.strptime(s, fmt)
+            if level == "md":      # 先补一个闰年，2 月 29 日也能读
+                return datetime.strptime("2000 " + s, "%Y " + fmt), level
+            if level == "time":
+                return datetime.combine(PLACEHOLDER_DAY, datetime.strptime(s, fmt).time()), level
+            return datetime.strptime(s, fmt), level
         except ValueError:
             continue
-    return None
+    return None, None
 
 
 # ---------- 通用写表 ----------
@@ -114,7 +133,12 @@ def _options_sheet(wb, lists):
 
 
 def _validate(ws, ref, col_letter, n_rows):
-    d = DataValidation(type="list", formula1=ref, allow_blank=True)
+    """给 col_letter 列第 2 行起的 n_rows 行加下拉列表，手打不在列表里的值时 Excel 会拦下；没有数据行时不加。
+    粘贴进来的值 Excel 不拦，脚本读的时候还会再查一遍。"""
+    if n_rows <= 0:
+        return
+    d = DataValidation(type="list", formula1=ref, allow_blank=True, showErrorMessage=True,
+                       errorTitle="不在选项里", error="请从下拉列表里选一项。")
     ws.add_data_validation(d)
     d.add(f"{col_letter}2:{col_letter}{n_rows + 1}")
 
@@ -131,8 +155,7 @@ def _note_sheet(wb, lines):
 # ---------- 标注工作簿 ----------
 
 ANNOT_AUTO = ["页面编号", "链接", "标题", "显示来源名", "主域名", "注册域名", "域名级（自动）", "被引次数"]
-ANNOT_INPUT = ["域名级（人工修正）", "页面能否打开", "内容类型", "内容级等级", "免责声明", "商讯或企业资讯频道",
-               "推广或广告字样", "联系方式或购买引导", "标注人", "备注"]
+ANNOT_INPUT = ["域名级（人工修正）", "页面能否打开", "内容类型", "内容级等级", *C.SIGNALS, "标注人", "备注"]
 ANNOT_FORMULA = ["域名级（最终）", "错配（严格口径）", "错配（宽口径）"]
 
 
@@ -178,7 +201,7 @@ def write_annotation_workbook(path, pages, role):
     _validate(ws, refs["是否"], letter["页面能否打开"], n)
     _validate(ws, refs["内容类型"], letter["内容类型"], n)
     _validate(ws, refs["内容级等级"], letter["内容级等级"], n)
-    for name in ("免责声明", "商讯或企业资讯频道", "推广或广告字样", "联系方式或购买引导"):
+    for name in C.SIGNALS:
         _validate(ws, refs["是否"], letter[name], n)
     ws.cell(row=1, column=idx["域名级（自动）"]).comment = Comment(
         "gov.cn 结尾为 A；否则按 pilot/domain_map.csv 查表；查不到为“待定”。", "脚本")
@@ -194,23 +217,24 @@ def write_annotation_workbook(path, pages, role):
 
 
 def read_annotation_workbook(path):
+    """返回页面编号、链接和黄色各列，都是字符串。不去重：同一个页面编号出现几次，由 pipeline 检查。"""
     wb = load_workbook(path, data_only=True, read_only=True)
     rows = _rows(wb["页面"])
     wb.close()
     df = pd.DataFrame(rows)
-    keep = ["页面编号"] + ANNOT_INPUT
+    keep = ["页面编号", "链接"] + ANNOT_INPUT
     for k in keep:
         if k not in df.columns:
             df[k] = None
     df = df[keep].copy()
     for k in keep:
         df[k] = df[k].map(_text)
-    return df[df["页面编号"] != ""].drop_duplicates("页面编号", keep="first").reset_index(drop=True)
+    return df[df["页面编号"] != ""].reset_index(drop=True)
 
 
 # ---------- 裁决表 ----------
 
-ADJ_LABELS = ["域名级（人工修正）", "内容类型", "内容级等级"]   # 双人标注要比对的三项
+ADJ_LABELS = ["页面能否打开", "域名级（人工修正）", "内容类型", "内容级等级"]   # 双人标注要比对的四项
 ADJ_COLS = (["页面编号", "链接", "标题", "主域名", "域名级（自动）"]
             + [f"{who}·{f}" for who in ("主标注", "副标注", "裁决") for f in ADJ_LABELS]
             + ["裁决理由", "裁决人"])
@@ -221,7 +245,7 @@ def write_adjudication_workbook(path, rows):
     wb = Workbook()
     ws = wb.active
     ws.title = "裁决"
-    _header(ws, ADJ_COLS, [9, 40, 36, 20, 9] + [9, 18, 9] * 3 + [30, 9])
+    _header(ws, ADJ_COLS, [9, 40, 36, 20, 9] + [8, 9, 18, 9] * 3 + [30, 9])
     n = len(rows)
     for r, (_, row) in enumerate(rows.iterrows(), start=2):
         for j, name in enumerate(ADJ_COLS, start=1):
@@ -232,18 +256,21 @@ def write_adjudication_workbook(path, rows):
                 cell.fill = FILL_IN
             if name == "链接" and isinstance(v, str) and v:
                 cell.hyperlink = v
-    refs = _options_sheet(wb, {"域名级": C.DOMAIN_GRADE_OPTIONS + [NO_FIX], "内容类型": C.CONTENT_TYPES,
-                               "内容级等级": C.GRADES})
+    refs = _options_sheet(wb, {"是否": C.YES_NO, "域名级": C.DOMAIN_GRADE_OPTIONS + [NO_FIX],
+                               "内容类型": C.CONTENT_TYPES, "内容级等级": C.GRADES})
     letter = {name: get_column_letter(i) for i, name in enumerate(ADJ_COLS, start=1)}
+    _validate(ws, refs["是否"], letter["裁决·页面能否打开"], n)
     _validate(ws, refs["域名级"], letter["裁决·域名级（人工修正）"], n)
     _validate(ws, refs["内容类型"], letter["裁决·内容类型"], n)
     _validate(ws, refs["内容级等级"], letter["裁决·内容级等级"], n)
     _note_sheet(wb, [
         "双人标注分歧裁决表",
-        "这里只列两位标注员意见不一致的网页：域名级人工修正、内容类型、内容级等级三项中至少一项不同。",
+        "这里只列两位标注员意见不一致的网页：页面能否打开、域名级人工修正、内容类型、内容级等级四项中至少一项不同。",
         "两人一致的项已经预填，可以改。按《GEO 标注手册（第一版）》裁决，填写裁决结果和一句理由；规则需要修订的，在理由里写明。",
-        f"域名级人工修正：两人填的不一样时必须裁决；认为不需要人工修正，就选“{NO_FIX}”。",
-        "页面打不开、内容类型裁决为“无法打开或其他”的，内容级等级可以空着。",
+        f"域名级人工修正：只要有一人填了，裁决就不能空着；认为不需要人工修正，就选“{NO_FIX}”。",
+        f"页面能否打开裁决为“否”的，内容类型选“{C.OTHER_TYPE}”，内容级等级空着；"
+        f"能打开、内容类型是“{C.OTHER_TYPE}”的，内容级等级也可以空着。",
+        "四项要互相一致，finalize 会检查；只按单元格里的选项算，手打的近似写法会被退回。",
     ])
     wb.save(path)
 

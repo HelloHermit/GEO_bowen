@@ -16,7 +16,10 @@ def test_jaccard():
 def test_cohen_kappa():
     assert M.cohen_kappa([1, 1, 0, 0], [1, 0, 0, 0]) == pytest.approx(0.5)
     assert M.cohen_kappa(["a", "b"], ["a", "b"]) == pytest.approx(1.0)
-    assert M.cohen_kappa(["a", "a"], ["a", "a"]) == 1.0
+    # 两人全标成同一类：pe = 1，κ 是 0/0，没有定义；一致率另报
+    assert math.isnan(M.cohen_kappa(["a", "a"], ["a", "a"]))
+    assert math.isnan(M.cohen_kappa(["A"] * 10, ["A"] * 10))
+    assert M.agreement(["A"] * 10, ["A"] * 10) == 1.0
     assert math.isnan(M.cohen_kappa([], []))
     with pytest.raises(ValueError):
         M.cohen_kappa([1], [1, 2])
@@ -57,3 +60,6 @@ def test_icc_binary():
     assert M.icc_binary(clustered, "g", "y") == pytest.approx(1.0)
     mixed = pd.DataFrame({"g": list("aaaabbbb"), "y": [1, 0, 1, 0, 1, 0, 1, 0]})
     assert M.icc_binary(mixed, "g", "y") == 0.0
+    flat = pd.DataFrame({"g": list("aabb"), "y": [0, 0, 0, 0]})          # 没有任何变异，估计不了
+    assert math.isnan(M.icc_binary(flat, "g", "y"))
+    assert math.isnan(M.icc_binary(clustered.iloc[:4], "g", "y"))       # 只有一组

@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .common import (SandboxError, append_jsonl, calculate_cost, digest, read_json, read_jsonl,
-                     sha256_file, successful_answers, write_json)
+                     changed_files, relative_path, sha256_file, successful_answers, write_json)
 from . import llm, materials
 from .retrieval import Retriever
 from .selection import verify_selection
@@ -34,24 +34,26 @@ def answer_tasks(questions, split, configurations, repeats, seed):
 
 def input_signature(root, directory):
     root, directory = Path(root), Path(directory)
-    return {"config": sha256_file(root / "configs.yaml"),
-            "answer_prompt": sha256_file(root / "prompts/answer.txt"),
-            "classify_prompt": sha256_file(root / "prompts/classify.txt"),
-            "sites": sha256_file(root / "materials/sites.csv"),
-            "materials": {p.name: sha256_file(p) for p in sorted(directory.glob("*.json"))}}
+    paths = [root / "configs.yaml", root / "prompts/answer.txt", root / "prompts/classify.txt",
+             root / "materials/sites.csv", *sorted(directory.glob("*.json"))]
+    return {relative_path(root, p): sha256_file(p) for p in paths if p.is_file()}
 
 
 def freeze_dev(root, workdir, directory):
     path = Path(workdir) / "runs/dev_inputs.json"
     current = input_signature(root, directory)
-    if path.exists() and read_json(path) != current:
-        raise SandboxError("开发集已开跑，配置、提示词、网站表或材料已改变；请保留原记录核查")
+    if path.exists():
+        changed = changed_files(read_json(path), current)
+        if changed:
+            raise SandboxError("开发集已开跑，冻结文件发生改变：" + "、".join(changed))
     if not path.exists():
         write_json(path, current)
 
 
 def classify(questions, sites, config, root, workdir, split, client):
     root, workdir = Path(root), Path(workdir)
+    if split == "dev" and (workdir / "selection.json").exists():
+        raise SandboxError("选参已经冻结，禁止重新判定开发集页面")
     prompt = (root / "prompts/classify.txt").read_bytes().decode("utf-8")
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%f")
     log = workdir / f"runs/{split}_classify_{stamp}.jsonl"
@@ -72,6 +74,35 @@ def render_answer(question, selected, template):
         for i, p in enumerate(selected, 1)) or "没有检索到可用的网页。"
     values = {"question": question["question"], "pages": pages}
     return re.sub(r"\{(question|pages)\}", lambda match: values[match[1]], template)
+
+
+def smoke(root, config, client, dry_run=False):
+    """仅用一页示例各请求一次；诊断记录不参与缓存、冻结或实验结果。"""
+    root = Path(root)
+    sites = materials.load_sites(root / "materials/sites.csv")
+    question = materials.load_questions(root / "examples", sites, split="examples")[0]
+    page = question["pages"][0]
+    visible = {**page, "site_name": sites[page["site_id"]]["site_name"]}
+    answer_prompt = render_answer(question, [visible], (root / "prompts/answer.txt").read_bytes().decode("utf-8"))
+    classify_prompt, params, _ = llm.classification_request(
+        page, sites, config, (root / "prompts/classify.txt").read_bytes().decode("utf-8"))
+    results = {}
+    for name, prompt, request_params, is_classification in (
+        ("answer", answer_prompt, config["generation"], False),
+        ("classification", classify_prompt, params, True),
+    ):
+        started = now()
+        response = client.complete(prompt, request_params, classification=is_classification, max_attempts=1)
+        valid = llm.parse_classification(response.get("text", ""))[1] if is_classification else bool(response.get("text"))
+        usage = response.get("usage") or {}
+        results[name] = {"model": llm.model_name(config), "success": not response.get("error") and valid,
+                         "usage": usage, "cost_cny": calculate_cost(usage, config, started),
+                         "attempts": response.get("attempts", 1), "error": response.get("error") or (None if valid else "模型输出格式无效")}
+    result = {"dry_run": dry_run, "started_at": now(), "requests": results,
+              "success": all(r["success"] for r in results.values())}
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%f")
+    write_json(root / f"dryrun/smoke/{stamp}.json", result)
+    return result
 
 
 def execute_answer(task, question, configuration, sites, config, root, retriever, labels, client, run_id):
@@ -238,8 +269,7 @@ def verify_completed(root, workdir, directory, dry_run):
     materials.verify_manifest(directory, root / "materials/sites.csv", read_json(manifest_path))
     done = read_json(workdir / "runs/test_final.done")
     batch = read_json(workdir / "runs/test_final_batch.json")
-    signature = {"manifest": sha256_file(manifest_path), "selection": sha256_file(workdir / "selection.json"),
-                 "test_directory": str(directory.resolve())}
+    signature = {"manifest": sha256_file(manifest_path), "selection": sha256_file(workdir / "selection.json")}
     if done.get("signature") != signature or batch.get("signature") != signature or done.get("batch_id") != batch.get("batch_id"):
         raise SandboxError("最终批次完成后封存输入或登记记录改变")
     records = recover_final_answers(root, workdir, batch, batch["tasks"])
@@ -267,8 +297,7 @@ def final_batch(root, workdir, directory, config, client_factory, dry_run=False,
         # 锁内再次检查，避免等待锁期间输入发生变化。
         materials.verify_manifest(directory, root / "materials/sites.csv", manifest)
         choice = verify_selection(root, workdir, config, dry_run)
-        signature = {"manifest": sha256_file(manifest_path), "selection": sha256_file(workdir / "selection.json"),
-                     "test_directory": str(directory.resolve())}
+        signature = {"manifest": sha256_file(manifest_path), "selection": sha256_file(workdir / "selection.json")}
         if batch_path.exists() and not resume:
             raise SandboxError("最终批次已经登记；中断后只能使用 --resume")
         if resume and not batch_path.exists():
@@ -326,16 +355,18 @@ def final_batch(root, workdir, directory, config, client_factory, dry_run=False,
         return {"answers": sum(t["kind"] == "answer" for t in tasks), "tasks": len(tasks), "completed": True}
 
 
-def plan(questions, config, split="dev", active_ids=None):
+def plan(questions, config, split="dev", active_ids=None, *, question_count=None, page_count=None):
     configs = [c for c in config["configurations"] if not active_ids or c["id"] in active_ids]
-    answers = len(questions) * 2 * len(configs) * config["repeats"][split]
-    labels = sum(len(q["pages"]) for q in questions)
+    count = len(questions) if question_count is None else question_count
+    answers = count * 2 * len(configs) * config["repeats"][split]
+    labels = sum(len(q["pages"]) for q in questions) if page_count is None else page_count
     assumptions = config["plan"]
     peak = assumptions.get("period", "peak")
     stamp = "2026-10-19T02:00:00+00:00" if peak == "peak" else "2026-10-18T02:00:00+00:00"
     answer = {"prompt_tokens": assumptions["prompt_tokens"], "completion_tokens": assumptions["completion_tokens"]}
     classify_usage = {"prompt_tokens": assumptions["classify_prompt_tokens"],
                       "completion_tokens": assumptions["classify_completion_tokens"]}
-    return {"answer_requests": answers, "classification_requests_upper_bound": labels,
+    return {"question_count": count, "configurations": [c["id"] for c in configs],
+            "repeats": config["repeats"][split], "answer_requests": answers, "classification_requests_upper_bound": labels,
             "estimated_cny": answers * calculate_cost(answer, config, stamp) + labels * calculate_cost(classify_usage, config, stamp),
             "assumptions": {**assumptions, "cache": "全部按未命中估算；已有缓存可减少判定请求", "retries": "未计重试，最多可增加三次"}}

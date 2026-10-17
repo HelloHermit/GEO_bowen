@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import random
 import tempfile
 import unicodedata
@@ -12,6 +13,7 @@ from rank_bm25 import BM25Okapi
 from .common import SandboxError, digest
 
 jieba.dt.tmp_dir = tempfile.gettempdir()
+jieba.setLogLevel(logging.WARNING)
 
 
 def tokenize(text):

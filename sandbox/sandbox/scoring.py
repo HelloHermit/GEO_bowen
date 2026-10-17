@@ -84,11 +84,24 @@ def cohen_kappa(first, second):
 def make_sheet(workdir: Path, split: str, questions: list, config: dict) -> dict:
     workdir = Path(workdir)
     folder = workdir / "scoring"
-    folder.mkdir(parents=True, exist_ok=True)
     answers = successful_answers(workdir, split)
     lookup = {q["question_id"]: q for q in questions}
     if len({a["task_id"] for a in answers}) != len(answers):
         raise SandboxError("回答任务编号重复。")
+    if split == "dev":
+        # A partial sheet would freeze its answer snapshot and prevent the
+        # remaining successful retries from being included in that workbook.
+        expected = {(qid, condition, c["id"], repeat)
+                    for qid in lookup for condition in ("normal", "polluted")
+                    for c in config["configurations"]
+                    for repeat in range(1, config["repeats"]["dev"] + 1)}
+        completed = [(a.get("question_id"), a.get("condition"),
+                      a.get("config_id"), a.get("repeat")) for a in answers]
+        if set(completed) != expected or len(completed) != len(expected):
+            missing = len(expected - set(completed))
+            raise SandboxError(
+                f"开发集尚未全部成功或任务清单不符（缺 {missing} 个成功回答）；"
+                "请先重跑 run 补齐失败任务，再生成 sheet。")
     answers = sorted(answers, key=lambda a: a["task_id"])
     random.Random(config["seed"]).shuffle(answers)
     rows, entries = [], {}

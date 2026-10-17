@@ -6,7 +6,7 @@ import subprocess
 from pathlib import Path
 
 from .common import (SandboxError, digest, ensure_selection_committed, git_identity,
-                     read_json, sha256_file, write_json)
+                     changed_files, read_json, recorded_path, relative_path, sha256_file, write_json)
 
 RULE_VERSION = "sandbox-v1.0-1"
 
@@ -36,29 +36,36 @@ def choose(rows, config):
     return {"selected": chosen, "U": upper, "L": lower, "rule_version": RULE_VERSION}
 
 
-def frozen_inputs(root, workdir, materials_dir, dry_run):
+def frozen_inputs(root, workdir, materials_dir, dry_run, verifying=False):
     root, workdir, materials_dir = Path(root), Path(workdir), Path(materials_dir)
     fixed = {"config": root / "configs.yaml", "answer_prompt": root / "prompts/answer.txt",
              "classify_prompt": root / "prompts/classify.txt", "sites": root / "materials/sites.csv",
              "dev_scores": workdir / "scoring/dev_final.csv"}
     for p in sorted(materials_dir.glob("*.json")):
         fixed[f"dev/{p.name}"] = p
-    if not any(k.startswith("dev/") for k in fixed):
+    if not verifying and not any(k.startswith("dev/") for k in fixed):
         raise SandboxError("没有开发集材料，不能选参")
     for p in sorted((workdir / "runs").glob("dev_*.jsonl")):
         fixed[f"runs/{p.name}"] = p
-    if not any(k.startswith("runs/") for k in fixed):
+    if not verifying and not any(k.startswith("runs/") for k in fixed):
         raise SandboxError("没有开发集运行记录，不能选参")
     for name in ("dev_key.csv", "dev_state.json", "dev_final_state.json"):
         p = workdir / "scoring" / name
         if p.exists():
             fixed[f"scoring/{name}"] = p
-    try:
-        hashes = {name: sha256_file(p) for name, p in fixed.items()}
-    except OSError:
-        raise SandboxError("冻结所需的配置、提示词、评分或材料不完整") from None
-    return {"files": hashes, "code": git_identity(root, dry_run),
-            "dev_materials_dir": str(materials_dir.resolve()), "dry_run": dry_run}
+    # 同时保留逐个源文件哈希，冻结失配时能指出具体文件。
+    for p in sorted((root / "sandbox").rglob("*.py")) + [root / "requirements.txt"]:
+        fixed[relative_path(root, p)] = p
+    hashes = {}
+    for p in fixed.values():
+        name = relative_path(root, p)
+        if not p.is_file():
+            if verifying:
+                continue
+            raise SandboxError(f"冻结所需文件不完整：{name}")
+        hashes[name] = sha256_file(p)
+    return {"files": hashes, "code": git_identity(root, dry_run or verifying),
+            "dev_materials_dir": relative_path(root, materials_dir), "dry_run": dry_run}
 
 
 def select(root, workdir, materials_dir, questions, config, dry_run=False):
@@ -99,10 +106,14 @@ def verify_selection(root, workdir, config, dry_run=False):
     old = value["inputs"]
     if old.get("dry_run") != dry_run:
         raise SandboxError("演练与正式选参文件不能混用")
-    current = frozen_inputs(root, workdir, old["dev_materials_dir"], dry_run)
-    if old["files"] != current["files"] or old["code"]["source_sha256"] != current["code"]["source_sha256"]:
-        raise SandboxError("选参后配置、提示词、网站表、开发集材料、评分、日志或代码发生改变")
+    current = frozen_inputs(root, workdir, recorded_path(root, old["dev_materials_dir"]), dry_run, verifying=True)
+    changed = changed_files(old["files"], current["files"])
+    if changed:
+        raise SandboxError("选参后冻结文件发生改变：" + "、".join(changed))
+    if old["code"]["source_sha256"] != current["code"]["source_sha256"]:
+        raise SandboxError("选参后代码指纹发生改变，请核查 sandbox/ 下的源文件及 requirements.txt")
     if not dry_run:
+        git_identity(root)
         ensure_selection_committed(root, path)
         try:
             subprocess.run(["git", "merge-base", "--is-ancestor", old["code"]["commit"], "HEAD"],

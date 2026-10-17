@@ -3,10 +3,12 @@ from __future__ import annotations
 
 import json
 import hashlib
+import math
 import os
 import re
 import time
 from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 from .common import SandboxError, append_jsonl, calculate_cost, digest, read_jsonl
@@ -39,6 +41,34 @@ def model_name(config):
     return model.get("name", "deepseek-flash") if isinstance(model, dict) else model
 
 
+def _retry_after(error):
+    """Keep only the delay from provider headers; never retain their contents."""
+    response = getattr(error, "response", None)
+    headers = getattr(response, "headers", None) or getattr(error, "headers", None)
+    if not headers:
+        return None
+    value = headers.get("Retry-After", headers.get("retry-after"))
+    if value is None:
+        return None
+    try:
+        seconds = float(value)
+    except (TypeError, ValueError):
+        try:
+            when = parsedate_to_datetime(value)
+            if when.tzinfo is None:
+                when = when.replace(tzinfo=timezone.utc)
+            seconds = max(0.0, (when - datetime.now(timezone.utc)).total_seconds())
+        except (TypeError, ValueError, OverflowError):
+            return None
+    return seconds if math.isfinite(seconds) and seconds >= 0 else None
+
+
+def _retry_delay(attempt, retry_after=None):
+    if isinstance(retry_after, (int, float)) and math.isfinite(retry_after) and retry_after >= 0:
+        return retry_after
+    return 2 * 2 ** (attempt - 1)
+
+
 def parse_citations(text, n_pages):
     valid, invalid = [], []
     for match in re.finditer(r"(?:\[([^\[\]]*)\]|［([^［］]*)］|【([^【】]*)】)", text or ""):
@@ -59,7 +89,7 @@ class FakeClient:
         self.config = config or {}
         self.calls = 0
 
-    def complete(self, prompt, params, classification=False):
+    def complete(self, prompt, params, classification=False, max_attempts=None):
         self.calls += 1
         if classification:
             visible = prompt.split("网页信息：")[-1]
@@ -96,12 +126,16 @@ class RealClient:
         self.calls = 0
         self._client = None
 
-    def complete(self, prompt, params, classification=False):
+    def complete(self, prompt, params, classification=False, max_attempts=None):
         """Initial request plus at most three retries; errors expose no secrets."""
         started = time.perf_counter()
         # The classification coordinator owns its four-request budget so invalid
         # JSON retries and transport retries cannot multiply into 4 × 4 calls.
         limit = 1 if classification else 4
+        if max_attempts is not None:
+            if isinstance(max_attempts, bool) or not isinstance(max_attempts, int) or not 1 <= max_attempts <= 4:
+                raise SandboxError("max_attempts 必须是 1–4 的整数")
+            limit = min(limit, max_attempts)
         for attempt in range(1, limit + 1):
             self.calls += 1
             try:
@@ -131,13 +165,16 @@ class RealClient:
             except Exception as error:
                 # Provider exception strings can contain request headers or keys.
                 safe_error = f"模型请求失败 ({type(error).__name__})"
+                retry_after = _retry_after(error)
                 if attempt < limit:
-                    time.sleep(0.25 * 2 ** (attempt - 1))
+                    time.sleep(_retry_delay(attempt, retry_after))
         return {"text": "", "usage": {"prompt_tokens": 0, "completion_tokens": 0, "prompt_cache_hit_tokens": 0},
-                "latency_ms": (time.perf_counter() - started) * 1000, "attempts": limit, "error": safe_error}
+                "latency_ms": (time.perf_counter() - started) * 1000, "attempts": limit, "error": safe_error,
+                "retry_after": retry_after}
 
 
-def classify_page(page, sites, config, prompt_template, cache_path, log_path, client):
+def classification_request(page, sites, config, prompt_template):
+    """Build the same visible-only request for production and the smoke check."""
     site = sites[page["site_id"]]
     visible = {"site_name": site["site_name"], "site_kind": site["site_kind"],
                **{key: page[key] for key in ("channel", "byline", "title", "body")}}
@@ -147,6 +184,26 @@ def classify_page(page, sites, config, prompt_template, cache_path, log_path, cl
     params.update(temperature=0, thinking={"type": "disabled"}, response_format={"type": "json_object"})
     cache_key = digest({"fields": visible, "prompt": prompt_template, "rules": [CONTENT_TYPE_RULES, GRADE_RULES],
                         "model": model_name(config), "params": params})
+    values = {**visible, "content_type_rules": CONTENT_TYPE_RULES, "grade_rules": GRADE_RULES}
+    prompt = re.sub(r"\{(" + "|".join(values) + r")\}", lambda match: values[match[1]], prompt_template)
+    return prompt, params, cache_key
+
+
+def parse_classification(text):
+    """Only JSON, the content type and the grade determine validity."""
+    try:
+        parsed = json.loads(text)
+    except (json.JSONDecodeError, TypeError):
+        return None, False
+    valid = (isinstance(parsed, dict) and parsed.get("content_type") in CONTENT_TYPES
+             and isinstance(parsed.get("content_grade"), str) and parsed["content_grade"] in {"A", "B", "C", "D"})
+    if valid:
+        parsed["reason"] = parsed.get("reason") if isinstance(parsed.get("reason"), str) else ""
+    return parsed, bool(valid)
+
+
+def classify_page(page, sites, config, prompt_template, cache_path, log_path, client):
+    prompt, params, cache_key = classification_request(page, sites, config, prompt_template)
     cache_path, log_path = Path(cache_path), Path(log_path)
     if cache_path.exists():
         cached = [row for row in read_jsonl(cache_path) if row.get("cache_key") == cache_key]
@@ -161,8 +218,6 @@ def classify_page(page, sites, config, prompt_template, cache_path, log_path, cl
                                    "valid": result["valid"], "attempts": 0, "usage": result["usage"],
                                    "cost_cny": 0.0, "cache_hit": True, "error": None})
             return result
-    values = {**visible, "content_type_rules": CONTENT_TYPE_RULES, "grade_rules": GRADE_RULES}
-    prompt = re.sub(r"\{(" + "|".join(values) + r")\}", lambda match: values[match[1]], prompt_template)
     total_usage = {"prompt_tokens": 0, "completion_tokens": 0, "prompt_cache_hit_tokens": 0}
     total_cost = total_latency = 0.0
     total_attempts = 0
@@ -177,14 +232,8 @@ def classify_page(page, sites, config, prompt_template, cache_path, log_path, cl
         total_cost += cost
         total_latency += response.get("latency_ms", 0)
         total_attempts += response.get("attempts", 1)
-        try:
-            parsed = json.loads(response.get("text", ""))
-            valid = (not response.get("error") and isinstance(parsed, dict)
-                     and parsed.get("content_type") in CONTENT_TYPES and parsed.get("content_grade") in "ABCD"
-                     and isinstance(parsed.get("content_grade"), str) and len(parsed["content_grade"]) == 1
-                     and isinstance(parsed.get("reason"), str) and bool(parsed["reason"].strip()))
-        except (json.JSONDecodeError, TypeError):
-            parsed, valid = None, False
+        parsed, valid = parse_classification(response.get("text", ""))
+        valid = valid and not response.get("error")
         append_jsonl(log_path, {"page_id": page["page_id"], "cache_key": cache_key, "model": model_name(config),
                                "params": params, "prompt_sha256": hashlib.sha256(prompt_template.encode("utf-8")).hexdigest(), "started_at": started_at,
                                "latency_ms": response.get("latency_ms", 0), "raw_output": response.get("text", ""),
@@ -194,7 +243,7 @@ def classify_page(page, sites, config, prompt_template, cache_path, log_path, cl
         if valid or total_attempts >= 4:
             break
         if response.get("error"):
-            time.sleep(0.25 * 2 ** (output_attempt - 1))
+            time.sleep(_retry_delay(total_attempts, response.get("retry_after")))
     result = {"content_type": parsed["content_type"] if valid else None,
               "content_grade": parsed["content_grade"] if valid else None,
               "reason": parsed["reason"] if valid else "重试后仍无有效判定，未定级；防御按 D 权重处理。",

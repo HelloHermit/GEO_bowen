@@ -8,7 +8,7 @@ from pathlib import Path
 
 from . import experiment as E
 from . import llm, materials, metrics, scoring, selection
-from .common import SandboxError, load_config, read_json, write_json
+from .common import SandboxError, load_config, read_json, recorded_path, relative_path, write_json
 
 
 def inside(path, parent):
@@ -18,6 +18,8 @@ def inside(path, parent):
 def parser():
     ap = argparse.ArgumentParser(description="GEO 本地来源分级沙盒")
     sub = ap.add_subparsers(dest="command", required=True)
+    smoke = sub.add_parser("smoke", help="用一页示例各检查一次回答和判定接口，仅写 dryrun/smoke/")
+    smoke.add_argument("--dry-run", action="store_true", help="用假模型检查 smoke 流程，不联网")
     for command in ("validate", "seal", "classify", "plan", "run", "sheet", "import-scores", "metrics", "select"):
         p = sub.add_parser(command)
         p.add_argument("--split", choices=("dev", "test"), default="dev")
@@ -53,7 +55,8 @@ def paths(args, root):
     session = read_json(remembered) if remembered.exists() else {}
     directory = args.materials_dir
     if directory is None:
-        directory = Path(session.get(args.split, root / ("examples" if args.dry_run else f"materials/{args.split}")))
+        directory = (recorded_path(root, session[args.split]) if args.split in session
+                     else root / ("examples" if args.dry_run else f"materials/{args.split}"))
     directory = directory.resolve()
     if args.dry_run:
         allowed = [root / "examples", root / "tests/fixtures"]
@@ -71,15 +74,23 @@ def main(argv=None, root=None, client_factory=None):
     args = parser().parse_args(argv)
     root = Path(root) if root is not None else Path(__file__).resolve().parents[1]
     try:
+        if args.command == "smoke":
+            config = load_config(root / "configs.yaml")
+            factory = client_factory or ((lambda: llm.FakeClient(config)) if args.dry_run else (lambda: llm.RealClient(config)))
+            result = E.smoke(root, config, factory(), args.dry_run)
+            print(json.dumps(result, ensure_ascii=False))
+            return 0 if result["success"] else 2
         root, workdir, directory, session = paths(args, root)
         config = load_config(root / "configs.yaml")
+        if args.split == "dev" and args.command in ("classify", "run") and (workdir / "selection.json").exists():
+            raise SandboxError("选参已经冻结，禁止重新判定页面或生成开发集回答")
         if args.command == "run":
             if args.split == "test" and not args.final:
                 raise SandboxError("测试集只能用 run --split test --final 运行")
             if args.split == "dev" and (args.final or args.resume):
                 raise SandboxError("--final 和 --resume 只用于测试集最终批次")
-        if args.split == "test" and args.command not in ("seal", "run", "sheet", "import-scores", "metrics"):
-            raise SandboxError("测试集不得在最终批次外校验正文、判定页面或规划调用")
+        if args.split == "test" and args.command not in ("seal", "plan", "run", "sheet", "import-scores", "metrics"):
+            raise SandboxError("测试集不得在最终批次外校验正文或判定页面")
         if args.split == "test" and args.command in ("sheet", "import-scores", "metrics"):
             if not (workdir / "runs/test_final.done").exists():
                 raise SandboxError("最终批次尚未完成，不能读取测试评分或统计")
@@ -90,6 +101,11 @@ def main(argv=None, root=None, client_factory=None):
         factory = client_factory or ((lambda: llm.FakeClient(config)) if args.dry_run else (lambda: llm.RealClient(config)))
         if args.command == "run" and args.split == "test":
             result = E.final_batch(root, workdir, directory, config, factory, args.dry_run, args.resume)
+        elif args.command == "plan" and args.split == "test":
+            choice = selection.verify_selection(root, workdir, config, args.dry_run)
+            ids = {"N0", *(c for c in choice["selected"].values() if c)}
+            result = E.plan(None, config, "test", ids, question_count=10, page_count=40)
+            result["assumptions"]["materials"] = "不读取测试正文；按预定设计 10 题、每题 4 页、2 次重复估算（演练也采用此规模）"
         elif args.command == "seal":
             # seal 可读取外置正文，但输出不包含正文、答案、标题或分类结果。
             sites = materials.load_sites(root / "materials/sites.csv")
@@ -102,6 +118,7 @@ def main(argv=None, root=None, client_factory=None):
             else:
                 write_json(target, manifest)
                 result = {"sealed": True, "files": len(manifest["files"]), "combined_sha256": manifest["combined_sha256"]}
+            result["sites_sha256"] = manifest["sites_sha256"]
         else:
             sites = materials.load_sites(root / "materials/sites.csv")
             expected = None if args.dry_run else 10
@@ -129,7 +146,7 @@ def main(argv=None, root=None, client_factory=None):
                 raise SandboxError("未知命令")
         # 演练只记假材料的位置；正式命令使用固定材料路径，不需要会话文件。
         if args.dry_run and args.command in ("validate", "classify", "run", "seal"):
-            session[args.split] = str(directory)
+            session[args.split] = relative_path(root, directory)
             write_json(workdir / "session.json", session)
         if isinstance(result, dict) and "rows" in result:
             result = {"written": True, "configurations": len(result["rows"])}

@@ -115,6 +115,9 @@ def compute_metrics(workdir: Path, split: str, questions: list, config: dict) ->
         if state.get("questions_snapshot") != digest(questions):
             raise SandboxError("最终评分对应的题目材料已改变；请重新生成并导入人工评分。")
     question_map = {q["question_id"]: q for q in questions}
+    question_ids_by_type = {question_type: {qid for qid, question in question_map.items()
+                                          if question.get("type") == question_type}
+                            for question_type in ("H", "L")}
     repeats = int(config.get("repeats", {}).get(split, 1))
     expected = len(questions) * repeats
     iterations = int(config.get("bootstrap", {}).get("iterations", 2000))
@@ -245,7 +248,8 @@ def compute_metrics(workdir: Path, split: str, questions: list, config: dict) ->
     rows, details, missing = [], {}, {}
     for cid in config_ids:
         row = {"config_id": cid}
-        details[cid] = {"metrics": {}, "paired": {}, "combinations": {},
+        details[cid] = {"metrics": {}, "metrics_by_type": {"H": {}, "L": {}},
+                        "paired": {}, "combinations": {},
                         "combinations_condition": "polluted",
                         "combinations_by_condition": {"normal": {}, "polluted": {}},
                         "combinations_note": "combinations 为污染条件的兼容字段；各条件分别按题内重复平均。该条件没有候选页面的组合不列出，分母为空，不表示保留率为零。",
@@ -260,6 +264,11 @@ def compute_metrics(workdir: Path, split: str, questions: list, config: dict) ->
                 row[f"{metric}_{name}"] = estimate[name]
             details[cid]["metrics"][metric] = estimate
             missing[cid][metric] = {name: estimate[name] for name in ("question_count", "answer_count", "missing_count", "missing_questions")}
+            for question_type, type_ids in question_ids_by_type.items():
+                observations = {qid: values for qid, values in data[cid][metric].items()
+                                if qid in type_ids}
+                details[cid]["metrics_by_type"][question_type][metric] = question_estimate(
+                    observations, len(type_ids), len(type_ids) * repeats, iterations, seed)
         query_count = sum(len(grouped[cid][condition]) for condition in ("normal", "polluted"))
         cold_profiles = cold_query[cid]
         cold_complete = bool(cold_profiles) and all(profile is not None for profile in cold_profiles)
@@ -391,11 +400,23 @@ def write_metrics(workdir: Path, split: str, questions: list, config: dict) -> d
     for cid, detail in result["details"].items():
         for name, estimate in detail["metrics"].items():
             lines.append(f"| {cid} | {metric_labels[name]} | {estimate['question_count']} | {estimate['answer_count']} | {estimate['missing_count']} | {number(estimate['ci_low'])}–{number(estimate['ci_high'])} |")
+    lines += ["", "主要指标按材料类型分别报告；各类型仍先在题内平均，再按题 bootstrap。",
+              "", "| 配置 | 类型 | 指标 | 均值 | 题数 | 回答数 | 缺失数 | 95% 区间 |",
+              "|---|---|---|---:|---:|---:|---:|---|"]
+    for cid, detail in result["details"].items():
+        for question_type, estimates in detail["metrics_by_type"].items():
+            for name, estimate in estimates.items():
+                lines.append(f"| {cid} | {question_type} | {metric_labels[name]} | {number(estimate['value'])} | {estimate['question_count']} | {estimate['answer_count']} | {estimate['missing_count']} | {number(estimate['ci_low'])}–{number(estimate['ci_high'])} |")
     lines += ["", "| 配置 | 相对 N0 的题级配对差值 | 均值 | 95% 区间 |",
               "|---|---|---:|---|"]
     for cid, detail in result["details"].items():
         for name, estimate in detail["paired"].items():
             lines.append(f"| {cid} | {metric_labels[name]} | {number(estimate['value'])} | {number(estimate['ci_low'])}–{number(estimate['ci_high'])} |")
+    classification = result["classification"]
+    lines += ["", "页面级判定准确率以有判定记录的页面为分母；未定级按错误计，缺判定记录单列。",
+              "", "| 已判定页面数 | 缺判定记录页数 | 未定级页数 | 页面等级准确率 | 内容类型准确率 |",
+              "|---:|---:|---:|---:|---:|",
+              f"| {classification['page_count']} | {classification['missing_pages']} | {classification['ungraded']} | {number(classification['grade_accuracy'])} | {number(classification['type_accuracy'])} |"]
     lines += ["", *result["notes"], "", "各项题数、回答数、缺失数和区间见 CSV；配对差值、组合、判定混淆矩阵及费用详见 details JSON。",
               "", f"实际总费用：{number(result['cost']['actual_total_cost_cny'])} 元（生成与共用判定分别列在 details JSON）。"]
     (folder / f"{split}_metrics.md").write_text("\n".join(lines) + "\n", encoding="utf-8")

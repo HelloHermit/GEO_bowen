@@ -7,13 +7,34 @@ import os
 import subprocess
 import tempfile
 from datetime import datetime, timezone, timedelta
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 import yaml
 
 
 class SandboxError(ValueError):
     """可向使用者直接显示的实验输入或状态错误。"""
+
+
+def relative_path(root, path):
+    """记录只使用相对 sandbox/ 的 POSIX 路径，以便移动或跨系统检出。"""
+    try:
+        return Path(path).resolve().relative_to(Path(root).resolve()).as_posix()
+    except ValueError:
+        raise SandboxError("记录中的路径必须位于 sandbox/ 内") from None
+
+
+def recorded_path(root, value):
+    if (not isinstance(value, str) or not value or "\\" in value
+            or PurePosixPath(value).is_absolute() or PureWindowsPath(value).drive):
+        raise SandboxError("记录中的路径必须是相对 sandbox/ 的路径")
+    path = Path(root).resolve() / value
+    relative_path(root, path)  # 拒绝越过 sandbox/ 的 .. 或符号链接。
+    return path.resolve()
+
+
+def changed_files(old, current):
+    return sorted(name for name in old.keys() | current.keys() if old.get(name) != current.get(name))
 
 
 def digest(value):

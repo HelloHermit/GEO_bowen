@@ -9,3 +9,6 @@ __pycache__/
 # 沙盒：测试集只在最终批次前拷入，不提交；演练输出不提交
 sandbox/materials/test/
 sandbox/dryrun/
+# 最终批次的锁：换了容器的旧锁要人工处理，不能随仓库带过去
+sandbox/runs/*.lock
+sandbox/runs/*.guard

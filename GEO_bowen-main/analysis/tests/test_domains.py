@@ -1,0 +1,75 @@
+from analysis.pilot import config as C
+from analysis.pilot.domains import (auto_grade, describe, host_of, load_domain_map, main_domain, normalize_url,
+                                    registered_domain)
+
+
+def test_host_and_main_domain():
+    assert host_of("https://WWW.People.com.cn:443/n1/a.html") == "www.people.com.cn"
+    assert host_of("people.com.cn/n1/a.html") == "people.com.cn"
+    assert host_of("") == "" and host_of("   ") == ""
+    assert main_domain("www.xinhuanet.com") == "xinhuanet.com"
+    assert main_domain("m.sohu.com") == "sohu.com"
+    assert main_domain("mp.weixin.qq.com") == "mp.weixin.qq.com"
+
+
+def test_registered_domain():
+    assert registered_domain("news.hbtv.com.cn") == "hbtv.com.cn"
+    assert registered_domain("health.people.com.cn") == "people.com.cn"
+    assert registered_domain("wjw.hubei.gov.cn") == "hubei.gov.cn"
+    assert registered_domain("mp.weixin.qq.com") == "qq.com"
+    assert registered_domain("localhost") == "localhost"
+
+
+def test_normalize_url():
+    a = normalize_url("http://WWW.Example.com/a/b/?utm_source=x&b=2&spm=1&a=1#top")
+    assert a == "https://www.example.com/a/b?a=1&b=2"
+    wx = "https://mp.weixin.qq.com/s?__biz=MzA5==&mid=1&idx=1&sn=ab"
+    assert normalize_url(wx + "&chksm=8f&scene=21") == normalize_url(wx)
+    assert "__biz" in normalize_url(wx)
+    assert normalize_url("https://a.com/") == "https://a.com/"
+
+
+def test_auto_grade_with_repo_map():
+    dmap = load_domain_map(C.DOMAIN_MAP)
+    assert auto_grade("nhc.gov.cn", "nhc.gov.cn", dmap) == "A"
+    assert auto_grade("wjw.hubei.gov.cn", "hubei.gov.cn", dmap) == "A"
+    assert describe("https://health.people.com.cn/n1/x.html", dmap)["域名级（自动）"] == "A"
+    # 先按主域名查：微信公众号按账号判断，不会落到 qq.com 的等级
+    assert describe("https://mp.weixin.qq.com/s?__biz=1", dmap)["域名级（自动）"] == C.BY_ACCOUNT
+    assert describe("https://www.demo-site.example/x", dmap)["域名级（自动）"] == "待定"
+    assert auto_grade("", "", dmap) == "待定"
+
+
+def test_normalize_url_keeps_what_tells_pages_apart():
+    # 参数、端口、单页应用的路由不同，就是不同网页
+    assert normalize_url("https://a.example/item?lang=zh") != normalize_url("https://a.example/item?lang=en")
+    assert normalize_url("https://a.example:8443/x") != normalize_url("https://a.example:9443/x")
+    assert normalize_url("https://a.example:443/x") == normalize_url("http://a.example:80/x/") == "https://a.example/x"
+    assert normalize_url("https://m.a.example/#/detail/1") != normalize_url("https://m.a.example/#/detail/2")
+    assert normalize_url("https://a.example/x#top") == "https://a.example/x"
+    assert normalize_url("https://a.example/?share_source=copy&utm_medium=x&id=3") == "https://a.example/?id=3"
+    # 没写协议、以 // 开头、路径里有双斜杠
+    assert normalize_url("x.example/a//b") == "https://x.example/a//b"
+    assert host_of("//x.example/a") == "x.example"
+    assert normalize_url("http://[::1]:8080/a") == "https://[::1]:8080/a"
+
+
+def test_normalize_url_platform_whitelists():
+    wx = "https://mp.weixin.qq.com/s?__biz=MzA5==&mid=1&idx=1&sn=ab"
+    assert normalize_url(wx + "&chksm=8f&scene=21&from=timeline#wechat_redirect") == normalize_url(wx)
+    assert normalize_url(wx) != normalize_url(wx.replace("idx=1", "idx=2"))
+    bjh = "https://baijiahao.baidu.com/s?id=1790"
+    assert normalize_url(bjh + "&wfr=spider&for=pc") == normalize_url(bjh)
+    # 别的网站上的 from、scene 拿不准，保留
+    assert normalize_url("https://a.example/x?from=1") != normalize_url("https://a.example/x?from=2")
+
+
+def test_registered_domain_uses_public_suffix_list():
+    assert registered_domain("foo.co.uk") == "foo.co.uk"
+    assert registered_domain("bar.co.uk") == "bar.co.uk"
+    assert registered_domain("shop.foo.com.hk") == "foo.com.hk"
+    assert registered_domain("gov.cn") == "gov.cn"
+    assert registered_domain(main_domain("www.gov.cn")) == "gov.cn"
+    assert registered_domain("alice.github.io") == "alice.github.io"     # 私有后缀：不同用户的站点是不同网站
+    assert registered_domain("10.0.0.1") == "10.0.0.1"
+    assert registered_domain("www.demo-zixun.example") == "demo-zixun.example"   # 列表里没有的后缀

@@ -11,6 +11,7 @@
 - 发给写沙盒代码的那个会话，不要发给写测试集的会话。
 - 10/21 前做完：10/22 第 1 轮的数据进来，就要用这些脚本合并。
 - 只评审，不改文件。Codex 的回复整段复制给 Claude，由 Claude 修改。
+- Codex 的副本是从 GitHub 下载的压缩包，没有 `.git`，做不了 `git diff`。Claude 另给了 `codex-review3-old-584a075.zip`（584a075 版本的 analysis/、pilot/ 和补丁），解压后把路径告诉 Codex，让它用这两样代替 `git diff`。
 
 ```
 仓库已经更新到最新的 main。请评审 Claude 10/18 对预实验脚本的改动。只评审，不改文件，不提交。范围：git diff 584a075..HEAD -- analysis/ pilot/（584a075 是按你上一轮评审修订后的版本）。
@@ -25,7 +26,7 @@
 - build_template.py：模板里的“执行顺序”是否和 schedule.json 一一对应；平台下拉选项是否为 4 个平台；“问题清单”里 App 一列是否正确。
 - domains.py：h= 缺失、为空、不是合法主机名、大写、带端口、末尾带点、指向另一个包装链接时怎么处理；同一原网页的几个包装链接（其他参数不同），按网页去重时会不会算成几个网页，对标注量和错配比例有什么影响。
 - pipeline.py：千问的别名，报告里按平台分列的表。
-- domain_map.csv：格式（UTF-8 带 BOM、CRLF 换行），有没有重复的域名，等级是否都在 A–D。
+- domain_map.csv：格式（UTF-8 带 BOM、CRLF 换行），有没有重复的域名；等级只能是 A、B、C、D、待定、按账号判断（后两种是有意保留的，比如微信公众号按账号判断）。
 
 要求：
 - 用 Python 3.11 断网运行 analysis/tests。把 make_schedule.py 和 build_template.py 的输出写到临时目录：schedule.json 和仓库里的逐字节比较；xlsx 里有时间戳，逐格比较内容。

@@ -401,12 +401,13 @@ def write_metrics(workdir: Path, split: str, questions: list, config: dict) -> d
         for name, estimate in detail["metrics"].items():
             lines.append(f"| {cid} | {metric_labels[name]} | {estimate['question_count']} | {estimate['answer_count']} | {estimate['missing_count']} | {number(estimate['ci_low'])}–{number(estimate['ci_high'])} |")
     lines += ["", "主要指标按材料类型分别报告；各类型仍先在题内平均，再按题 bootstrap。",
-              "", "| 配置 | 类型 | 指标 | 均值 | 题数 | 回答数 | 缺失数 | 95% 区间 |",
-              "|---|---|---|---:|---:|---:|---:|---|"]
+              "分层题数、回答数、缺失数和 95% 区间见 details JSON 的 metrics_by_type，表内列出均值。",
+              "", "| 配置 | 类型 | " + " | ".join(metric_labels.values()) + " |",
+              "|---|---|" + "---:|" * len(metric_labels)]
     for cid, detail in result["details"].items():
         for question_type, estimates in detail["metrics_by_type"].items():
-            for name, estimate in estimates.items():
-                lines.append(f"| {cid} | {question_type} | {metric_labels[name]} | {number(estimate['value'])} | {estimate['question_count']} | {estimate['answer_count']} | {estimate['missing_count']} | {number(estimate['ci_low'])}–{number(estimate['ci_high'])} |")
+            lines.append(f"| {cid} | {question_type} | " + " | ".join(
+                number(estimates[name]["value"]) for name in metric_labels) + " |")
     lines += ["", "| 配置 | 相对 N0 的题级配对差值 | 均值 | 95% 区间 |",
               "|---|---|---:|---|"]
     for cid, detail in result["details"].items():

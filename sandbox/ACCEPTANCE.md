@@ -2,13 +2,13 @@
 
 验收只用虚构示例、`tests/fixtures/` 和假模型。测试拦截网络连接；没有调用真实接口，没有创建正式开发集或测试集，没有提交或推送。
 
-Python 3.11.9 下，沙盒完整测试 104 项通过；仓库现有 `analysis/tests` 另跑 60 项通过，共 164 项通过。分析脚本及其测试文件未修改；附加回归报告仅写在 `dryrun/analysis_regression_v11_py311.xml`。
+本轮使用 Python 3.11.9，沙盒完整测试 108 项、仓库现有 `analysis/tests` 60 项，共 168 项全部通过，无失败或跳过。禁用字节码和 pytest 缓存，运行产物仅写入独立临时目录。分析脚本及其测试文件未修改。
 
 ## 第 10 节清单
 
 | 条目 | 检验方式 | 结果 |
 |---|---|---|
-| 1 测试通过且离线 | Python 3.11.9，完整 `pytest tests`；网络连接由测试拦截 | 104 项通过，0 失败、0 错误、0 跳过；见 `dryrun/review_v11_py311.xml` |
+| 1 测试通过且离线 | Python 3.11.9，完整沙盒测试；网络连接由测试拦截 | 108 项通过，0 失败、0 错误、0 跳过；另有 analysis 60 项通过 |
 | 2 两道示例贯通 | `test_examples_complete_blind_offline_flow_and_determinism` 调用全部命令并传 `--dry-run`；静态假评分导入 | 28 个回答，校验至指标输出 |
 | 3 假材料最终全链 | `test_fake_development_and_final_batch_match_hand_calculation`：开发评分、选参、封存、最终批次、评分、指标 | 开发 28、测试 24 回答；选择 W2/P1；采纳、正确率、误拦和判级混淆矩阵与静态手算一致 |
 | 4 固定种子 | 两个独立演练目录逐任务比较入选页；额外检验题目顺序不改变 bootstrap | 入选页完全相同，区间可重复 |
@@ -33,11 +33,20 @@ Python 3.11.9 下，沙盒完整测试 104 项通过；仓库现有 `analysis/te
 | 建议 8：Markdown 信息不足 | `test_report_review.py`：H/L 分层手算、缺评分的分母、判级准确率、未定级与缺判定记录均在报告中核对 | 通过 |
 | 建议 9：封存网站哈希与日志 | `test_workflow_review.py`：首次与重复 seal 均打印正确 sites_sha256；`test_sheet_review.py`：jieba 冷初始化不打印启动信息 | 通过 |
 
-需求说明未修改。其第 8 节“测试集拷入前只允许 seal”与评审新增的 `plan --split test` 有文字冲突；按此次任务要求，允许后者在拷入前执行，并保证不读取测试正文。
+需求说明第 8 节已明确允许在测试集拷入前执行 `seal` 和 `plan`；`plan --split test` 在提交 `selection.json` 后运行，不读取测试集正文或清单。本轮未修改需求说明。
+
+## 第二轮评审补充
+
+| 意见 | 修改与验证 | 结果 |
+|---|---|---|
+| Retry-After 上限 60 秒 | 共用退避函数将有效服务端延迟截断到 60 秒。假 SDK 对回答与判定分别返回 3600 秒的头，均只等待 60 秒、最多请求四次；HTTP 日期超限同样截断，短延迟及 2/4/8 秒回退保持不变 | 通过 |
+| H/L 分表简化 | 每个“配置 × 类型”一行，8 个主要指标作列。测试核对两配置 × 两类型恰好四行、指标顺序、手算均值及 NA；details JSON 与原指标计算结果逐字节一致，分层题数、回答数、缺失数和区间仍完整保留 | 通过 |
+
+README 与本文件已改为需求说明第 8 节的现行流程。未打开正式测试集、未调用真实接口；交付前清理并复核 `__pycache__`。
 
 运行结果保存在忽略目录 `dryrun/`。当前提供的项目副本没有 `.git`：无法核实聊天中提到的分支，正式选参会拒绝缺少 Git 元数据；真实 Git 冻结与接口运行需要在项目的实际检出中进行。本次没有以任何方式绕过正式保护。
 
-## 本次改动文件
+## 第一轮改动文件（历史）
 
 全部位于 `sandbox/`；原 `materials/sites.csv` 未改：
 
@@ -49,6 +58,17 @@ Python 3.11.9 下，沙盒完整测试 104 项通过；仓库现有 `analysis/te
 - 说明：`README.md`、本文件。
 
 受保护的 `docs/`、`analysis/`、`pilot/`、`AGENTS.md` 和 `materials/sites.csv` 已与开始前逐文件 SHA-256 对比，保持一致。未读取正式测试集，未修改正式开发材料、配置、提示词、示例或 fixtures。
+
+## 第二轮改动文件
+
+以下路径相对仓库根目录：
+
+- `sandbox/sandbox/llm.py`
+- `sandbox/sandbox/metrics.py`
+- `sandbox/tests/test_llm_review.py`
+- `sandbox/tests/test_report_review.py`
+- `sandbox/README.md`
+- `sandbox/ACCEPTANCE.md`
 
 ## 重现
 

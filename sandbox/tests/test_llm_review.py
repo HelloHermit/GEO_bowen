@@ -78,16 +78,28 @@ def test_numeric_retry_after_overrides_backoff(delays):
     assert completions.calls == 3 and delays == [7.5, 0.0]
 
 
-def test_http_date_retry_after_overrides_backoff(monkeypatch, delays):
+@pytest.mark.parametrize("classification", [False, True], ids=["answer", "classification"])
+def test_retry_after_3600_is_capped_without_expanding_four_call_budget(tmp_path, delays, classification):
+    client, completions = sdk_client([ProviderError("3600") for _ in range(4)] + ["unexpected fifth response"])
+    result = label(client, tmp_path) if classification else client.complete("虚构问题", {})
+    assert result["error"] and result["attempts"] == completions.calls == 4
+    assert delays == [60, 60, 60]
+
+
+@pytest.mark.parametrize("header, expected", [
+    ("Thu, 01 Jan 2032 00:00:11 GMT", 11.0),
+    ("Thu, 01 Jan 2032 01:00:00 GMT", 60),
+])
+def test_http_date_retry_after_overrides_backoff(monkeypatch, delays, header, expected):
     class FixedDateTime(datetime):
         @classmethod
         def now(cls, tz=None):
             return cls(2032, 1, 1, tzinfo=timezone.utc)
 
     monkeypatch.setattr(llm, "datetime", FixedDateTime)
-    client, _ = sdk_client([ProviderError("Thu, 01 Jan 2032 00:00:11 GMT"), "假回答"])
+    client, _ = sdk_client([ProviderError(header), "假回答"])
     assert client.complete("虚构问题", {})["error"] is None
-    assert delays == [11.0]
+    assert delays == [expected]
 
 
 @pytest.mark.parametrize("header", ["-1", "nan", "inf", "invalid"])

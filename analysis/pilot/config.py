@@ -11,7 +11,7 @@ SEED = 20261026          # 抽样、分配和 bootstrap 的随机种子
 DOUBLE_SHARE = 0.20      # 双人标注的抽样比例
 BOOTSTRAP_B = 2000       # bootstrap 重抽样次数
 
-PLATFORMS = ["豆包", "DeepSeek", "元宝"]
+PLATFORMS = ["豆包", "DeepSeek", "元宝", "千问"]
 FIELDS = {"M": "医疗", "F": "金融", "E": "教培"}
 QTYPES = {"R": "推荐", "K": "知识"}
 CONTENT_TYPES = ["原创新闻", "转载或转述", "评论或观点", "商讯、企业资讯或推广", "政府或监管发布",

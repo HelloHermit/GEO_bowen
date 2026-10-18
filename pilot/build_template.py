@@ -9,6 +9,8 @@ sch = json.load(open(sys.argv[1]))
 OUT = sys.argv[2]
 SEED = sch["seed"]
 OPS = sch.get("ops", ["成员1", "成员2", "成员3", "成员4", "成员5"])
+PLATS = sch.get("plats", ["豆包", "DeepSeek", "元宝"])     # 网页版两轮都测的平台
+APP_PLATS = sch.get("app_plats", ["豆包"])                 # 第 1 轮加测 App 的平台
 
 FONT = "Arial"
 f_norm = Font(name=FONT, size=10)
@@ -82,7 +84,7 @@ def style_row(ws, r, ncol, font=f_norm, input_cols=(), fill_rows=True):
 # ---------- 选项（下拉列表来源） ----------
 opt = wb.active
 opt.title = "选项"
-lists = {"A": ["R1", "R2", "交叉"], "B": ["豆包", "DeepSeek", "元宝"], "C": ["网页", "App"],
+lists = {"A": ["R1", "R2", "交叉"], "B": PLATS, "C": ["网页", "App"],
          "D": ["是", "否"], "E": ["未开始", "已完成", "异常"], "F": OPS}
 titles = {"A": "轮次", "B": "平台", "C": "界面", "D": "是否", "E": "完成情况", "F": "成员"}
 for col, vals in lists.items():
@@ -106,7 +108,7 @@ rows = [
     ("随机种子", f"{SEED}（执行顺序由此生成，请勿自行调换顺序）"),
     ("问题清单", f"30 道题、负责人和附加测试。组队后可把“成员1–{len(OPS)}”替换为真实姓名（用“查找替换”全表替换）。"),
     ("执行顺序", "每人每轮的提问顺序，回答编号已自动生成。做完一条就把“完成情况”改为“已完成”。"),
-    ("回答记录", "一行一个回答。黄色单元格需要填写；“耗时（分钟）”自动计算。第 2 行是示例，可删除。"),
+    ("回答记录", "一行一个回答。黄色单元格需要填写；“耗时（分钟）”自动计算。App 回答里插了商品卡片的，在“异常说明”里写“有商品卡片：品牌或商品名”。第 2 行是示例，可删除。"),
     ("引用记录", "一行一条引用。采集人填黄色列 B–F，链接或页面有异常的写进“备注”。主机名、主域名、注册域名和“域名级（自动）”由公式生成，只供核对。标注不在这张表里做：数据收齐后，脚本按网页去重，生成标注工作簿，见《GEO 标注手册（第一版）》。第 2 行是示例，可删除。"),
     ("域名对照", "域名到“域名级等级”的对照表，覆盖中央级和湖北省的稿源单位以及常见平台，来自仓库里的 pilot/domain_map.csv。“核实情况”为“未在线核实”的，是境外网络打不开、按已知信息填写的条目。要增改条目，告诉项目负责人改 pilot/domain_map.csv，不要只改这张表。"),
     ("选项", "下拉列表的来源，一般不用改。"),
@@ -128,7 +130,7 @@ header(qs, ["题号", "领域", "题型", "问题", "负责人", "App 加测", "
 app = set(sch["app"])
 cross_other = {q: other for q, orig, other in sch["cross"]}
 for r, (qid, dom, typ, text) in enumerate(QUESTIONS, start=2):
-    vals = [qid, dom, typ, text, sch["assign"][qid], "是" if qid in app else "", cross_other.get(qid, "")]
+    vals = [qid, dom, typ, text, sch["assign"][qid], "、".join(APP_PLATS) if qid in app else "", cross_other.get(qid, "")]
     for c, v in enumerate(vals, start=1):
         cell = qs.cell(row=r, column=c, value=v)
         cell.font, cell.border = f_pre, border
@@ -138,8 +140,9 @@ for r, (qid, dom, typ, text) in enumerate(QUESTIONS, start=2):
 ex = wb.create_sheet("执行顺序", 2)
 header(ex, ["成员", "轮次", "序号", "题号", "问题", "平台", "界面", "回答编号", "完成情况", "备注"],
        [9, 7, 6, 8, 44, 10, 7, 30, 10, 30])
-plats = ["豆包", "DeepSeek", "元宝"]
+plats = PLATS
 rng_cross = random.Random(SEED + 1)  # 交叉核对组的平台顺序
+rng_app = random.Random(SEED + 2)    # 同一题几个 App 的先后顺序
 r = 2
 def add(op, run, seq, q, plat, iface, note=""):
     global r
@@ -159,7 +162,9 @@ for op in lists["F"]:
         note = f"交叉核对题：与{cross_by_orig[q][1]}约同一小时测" if q in cross_by_orig else ""
         add(op, "R1", seq, q, plat, "网页", note); seq += 1
     for q in sorted(qq for qq in app if sch["assign"][qq] == op):
-        add(op, "R1", seq, q, "豆包", "App", "App 加测，第 1 轮期间完成"); seq += 1
+        ap = APP_PLATS[:]; rng_app.shuffle(ap)
+        for plat in ap:
+            add(op, "R1", seq, q, plat, "App", "App 加测，第 1 轮期间完成"); seq += 1
     for q, orig, other in sch["cross"]:
         if other == op:
             p = plats[:]; rng_cross.shuffle(p)

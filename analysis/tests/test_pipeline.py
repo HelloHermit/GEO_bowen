@@ -183,7 +183,7 @@ def test_write_all_leaves_old_files_when_a_write_fails(tmp_path):
 
 def test_merge_counts_and_planted_errors(demo):
     m = demo[2]["merge"]
-    assert m["answers"] == 209                       # 计划 210 个，模拟时故意少记一个
+    assert m["answers"] == 299                       # 计划 300 个，模拟时故意少记一个
     issues = m["issues"]
     assert issues["计划里有、但没有记录的回答"][0] == "队员乙 缺 1 个"
     assert any("引用数" in k for k in issues)

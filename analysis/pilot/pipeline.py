@@ -25,7 +25,8 @@ from . import metrics as M
 from . import workbooks as W
 from .domains import auto_grade, describe, load_domain_map
 
-PLATFORM_ALIASES = {"deepseek": "DeepSeek", "深度求索": "DeepSeek", "腾讯元宝": "元宝"}
+PLATFORM_ALIASES = {"deepseek": "DeepSeek", "深度求索": "DeepSeek", "腾讯元宝": "元宝",
+                    "通义千问": "千问", "阿里千问": "千问", "通义": "千问", "qwen": "千问"}
 ROUND_ORDER = {"R1": 0, "R2": 1, "交叉": 2}
 ROLES = ("主标注", "副标注")
 
@@ -378,7 +379,7 @@ def merge(data_dir=C.DATA_DIR, out_dir=C.OUT_DIR, domain_map=C.DOMAIN_MAP):
 
     bad_plat = answers[~answers["平台"].isin(C.PLATFORMS)]["回答编号"].tolist()
     if bad_plat:
-        issues["平台不是豆包、DeepSeek、元宝之一"] = bad_plat
+        issues[f"平台不是{'、'.join(C.PLATFORMS)}之一"] = bad_plat
     no_flag = answers[~answers["是否显示引用"].isin(C.YES_NO)]["回答编号"].tolist()
     if no_flag:
         issues["“是否显示引用”没填或不是“是/否”"] = no_flag
@@ -1161,7 +1162,8 @@ def report(out_dir=C.OUT_DIR, b=C.BOOTSTRAP_B, seed=C.SEED, note=None, domain_ma
     decisions.append(("App 与网页差异", _num(med_app), rule_app))
     L += ["## 2. 结果随时间变化有多大", "",
           "被引域名按注册域名计；两个回答都没有引用的配对不计入。交叉核对和 App 都和同一题、同一平台的第 1 轮网页版比较。", "",
-          "| 配对 | 配对数 | Jaccard 中位数 | 豆包 | DeepSeek | 元宝 |", "|---|---|---|---|---|---|"]
+          "| 配对 | 配对数 | Jaccard 中位数 | " + " | ".join(C.PLATFORMS) + " |",
+          "|---|---|---|" + "---|" * len(C.PLATFORMS)]
     for name in ("两轮", "交叉核对", "App 与网页"):
         g = pairs[pairs["类型"] == name]
         by = [_num(_median(g[g["平台"] == p]["J"])) for p in C.PLATFORMS]

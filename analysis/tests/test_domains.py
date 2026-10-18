@@ -1,6 +1,6 @@
 from analysis.pilot import config as C
 from analysis.pilot.domains import (auto_grade, describe, host_of, load_domain_map, main_domain, normalize_url,
-                                    registered_domain)
+                                    registered_domain, wrapped_host)
 
 
 def test_host_and_main_domain():
@@ -73,3 +73,20 @@ def test_registered_domain_uses_public_suffix_list():
     assert registered_domain("alice.github.io") == "alice.github.io"     # 私有后缀：不同用户的站点是不同网站
     assert registered_domain("10.0.0.1") == "10.0.0.1"
     assert registered_domain("www.demo-zixun.example") == "demo-zixun.example"   # 列表里没有的后缀
+
+
+def test_wrapper_links_are_graded_by_the_original_site():
+    dmap = load_domain_map(C.DOMAIN_MAP)
+    url = "https://page.sm.cn/blm/video-page-710/video?h=www.bilibili.com&id=26_7960f4&q=%E6%AF%94"
+    assert wrapped_host(url) == "www.bilibili.com"
+    d = describe(url, dmap)
+    # 主机名、规范网址按包装链接本身；主域名、注册域名和等级按原站
+    assert d["主机名"] == "page.sm.cn" and d["规范网址"].startswith("https://page.sm.cn/")
+    assert d["主域名"] == "bilibili.com" and d["注册域名"] == "bilibili.com"
+    assert d["域名级（自动）"] == dmap["bilibili.com"]
+    # 参数缺失、不像主机名、或又是包装链接的，不展开，按 sm.cn 本身查
+    for bad in ("https://page.sm.cn/x?id=1", "https://page.sm.cn/x?h=not a host",
+                "https://page.sm.cn/x?h=page.sm.cn", "https://page.sm.cn/x?h="):
+        assert wrapped_host(bad) == "" and describe(bad, dmap)["注册域名"] == "sm.cn"
+    # 别的网站的 h 参数不当包装链接
+    assert wrapped_host("https://www.bilibili.com/video?h=www.sohu.com") == ""

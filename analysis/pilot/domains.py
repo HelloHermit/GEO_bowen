@@ -4,6 +4,8 @@
 注册域名按公共后缀列表取（用 tldextract 自带的快照，不联网；含 github.io 这类私有后缀，不同用户的站点算不同网站），
 例如 news.hbtv.com.cn → hbtv.com.cn，foo.co.uk → foo.co.uk；列表里没有的后缀（如 .example）退回“最后两段”，
 IP 地址原样返回。
+搜索引擎的包装链接（目前只有神马搜索的视频落地页 page.sm.cn）按参数里的原站算主域名和注册域名，
+因为被引的是原站的内容；主机名和规范网址仍按包装链接本身。
 记录模板里的 Excel 公式只认 5 个 .xx.cn 后缀，只供采集时参考，分析以这里为准。
 """
 import csv
@@ -23,6 +25,9 @@ HOST_KEEP = {
     "mp.weixin.qq.com": {"__biz", "mid", "idx", "sn"},
     "baijiahao.baidu.com": {"id"},
 }
+# 包装链接：主机名 → 写着原站主机名的参数。例：page.sm.cn/...?h=www.bilibili.com&id=...
+WRAPPER_HOST_PARAM = {"page.sm.cn": "h"}
+_HOSTNAME = re.compile(r"^[a-z0-9-]+(\.[a-z0-9-]+)+$")
 DEFAULT_PORTS = {"http": 80, "https": 443}
 _IPV4 = re.compile(r"^\d{1,3}(\.\d{1,3}){3}$")
 
@@ -49,6 +54,22 @@ def host_of(url):
     except ValueError:
         return ""
     return h.lower().rstrip(".")
+
+
+def wrapped_host(url):
+    """包装链接里的原站主机名；不是包装链接、或参数不像主机名时返回空字符串。"""
+    key = WRAPPER_HOST_PARAM.get(host_of(url))
+    if not key:
+        return ""
+    try:
+        query = urlsplit(_with_scheme(url)).query
+    except ValueError:
+        return ""
+    for k, v in parse_qsl(query, keep_blank_values=True):
+        if k == key:
+            v = v.strip().lower().rstrip(".")
+            return v if _HOSTNAME.match(v) and v not in WRAPPER_HOST_PARAM else ""
+    return ""
 
 
 def main_domain(host):
@@ -125,7 +146,7 @@ def auto_grade(main, reg, dmap):
 def describe(url, dmap):
     """一次算出主机名、主域名、注册域名、自动等级和规范网址。"""
     host = host_of(url)
-    main = main_domain(host)
+    main = main_domain(wrapped_host(url) or host)
     reg = registered_domain(main) if main else ""
     return {"主机名": host, "主域名": main, "注册域名": reg,
             "域名级（自动）": auto_grade(main, reg, dmap), "规范网址": normalize_url(url)}

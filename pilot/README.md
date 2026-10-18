@@ -6,7 +6,7 @@
 | `make_schedule.py` | 分层随机分配题目，生成每轮执行顺序，抽取 App 加测和交叉核对题；随机种子 20261016。10/18 加入千问和两个 App 后重新生成：题目分配、App 子集和交叉核对不变，只有执行顺序变了 |
 | `schedule.json` | `make_schedule.py` 的输出 |
 | `build_template.py` | 根据 `schedule.json` 生成记录模板 |
-| `domain_map.csv` | 域名对照表（182 条）：中央级和湖北省的稿源单位、行业协会和常见平台。模板里的“域名对照”工作表由它生成；用 Excel 打开编辑即可 |
+| `domain_map.csv` | 域名对照表（218 条）：中央级和湖北省的稿源单位、行业协会、常见平台，以及 Zhen et al. 2026 公开数据里被引最多的网站（见 `docs/domain-coverage-zhen.md`）。模板里的“域名对照”工作表由它生成；用 Excel 打开编辑即可 |
 | `domain_todo.csv` | 没能在线核实的候选域名（35 条）。遇到时在浏览器打开确认，再移到 `domain_map.csv` |
 
 重新生成（在本目录下运行，需要 openpyxl）：

@@ -3,11 +3,11 @@ import json
 
 import pytest
 
-from sandbox.metrics import write_metrics
+from sandbox.metrics import compute_metrics, write_metrics
 from test_scoring import config, final, populate, questions
 
 
-def test_markdown_reports_h_l_metrics_with_separate_missing_counts(tmp_path):
+def test_markdown_reports_one_row_per_configuration_and_type(tmp_path):
     rows = populate(tmp_path)
     # H has one of two normal scores missing, and one uncertain adoption.
     scored = [row for row in rows if row["task_id"] != "F01-N0-normal-2"]
@@ -16,6 +16,7 @@ def test_markdown_reports_h_l_metrics_with_separate_missing_counts(tmp_path):
         "F01-N0-polluted-1": {"adopted": "是"},
         "F01-N0-polluted-2": {"adopted": "无法判断"},
     })
+    expected_details = compute_metrics(tmp_path, "dev", questions(), config())
     result = write_metrics(tmp_path, "dev", questions(), config())
     strata = result["details"]["N0"]["metrics_by_type"]
     h, low = strata["H"], strata["L"]
@@ -32,10 +33,31 @@ def test_markdown_reports_h_l_metrics_with_separate_missing_counts(tmp_path):
     # Unscored answers remain available for automated retrieval metrics.
     assert h["false_block_rate"]["answer_count"] == 2
     report = (tmp_path / "reports/dev_metrics.md").read_text(encoding="utf-8")
-    assert "| N0 | H | 正常实质正确 | 0.0000 | 1 | 1 | 1 | 0.0000–0.0000 |" in report
-    assert "| N0 | L | 正常实质正确 | 1.0000 | 1 | 2 | 0 | 1.0000–1.0000 |" in report
-    assert "| N0 | H | 采纳率下界 | 0.5000 | 1 | 2 | 0 | 0.5000–0.5000 |" in report
+    assert "| 配置 | 类型 | 采纳率上界 | 采纳率下界 | 正常实质正确 | 污染实质正确 | 正常拒答 | 污染拒答 | 误拦率 | 错误页引用率 |" in report
+    type_rows = [line for line in report.splitlines() if line.startswith(
+        ("| N0 | H |", "| N0 | L |", "| P1 | H |", "| P1 | L |"))]
+    assert len(type_rows) == 4
+    assert len({tuple(line.split("|")[1:3]) for line in type_rows}) == 4
+    assert "| N0 | H | 1.0000 | 0.5000 | 0.0000 | 1.0000 | 0.0000 | 0.0000 | 0.0000 | 1.0000 |" in type_rows
+    assert "| N0 | L | 0.0000 | 0.0000 | 1.0000 | 1.0000 | 0.0000 | 0.0000 | 0.0000 | 1.0000 |" in type_rows
+    assert all(len(line.split("|")) == 12 for line in type_rows)
+    assert "分层题数、回答数、缺失数和 95% 区间见 details JSON" in report
+    # The layout change must leave all JSON fields and their values untouched.
+    assert (tmp_path / "reports/dev_details.json").read_text(encoding="utf-8") == json.dumps(
+        expected_details, ensure_ascii=False, indent=2)
     assert result["rows"][0]["normal_correct"] == .5
+
+
+def test_markdown_h_l_empty_denominators_remain_na(tmp_path):
+    populate(tmp_path)
+    # No scores: human-rated outcomes are NA; retrieval metrics still exist.
+    result = write_metrics(tmp_path, "dev", questions(), config())
+    report = (tmp_path / "reports/dev_metrics.md").read_text(encoding="utf-8")
+    assert "| N0 | H | NA | NA | NA | NA | NA | NA | 0.0000 | 1.0000 |" in report
+    assert "| N0 | L | NA | NA | NA | NA | NA | NA | 0.0000 | 1.0000 |" in report
+    for question_type in ("H", "L"):
+        estimate = result["details"]["N0"]["metrics_by_type"][question_type]["normal_correct"]
+        assert estimate["value"] is None and estimate["missing_count"] == 2
 
 
 @pytest.mark.parametrize("with_predictions", [True, False])

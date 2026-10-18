@@ -65,7 +65,7 @@ def _retry_after(error):
 
 def _retry_delay(attempt, retry_after=None):
     if isinstance(retry_after, (int, float)) and math.isfinite(retry_after) and retry_after >= 0:
-        return retry_after
+        return min(retry_after, 60)
     return 2 * 2 ** (attempt - 1)
 
 

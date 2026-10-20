@@ -5,7 +5,7 @@ from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.worksheet.datavalidation import DataValidation
 from openpyxl.comments import Comment
 
-sch = json.load(open(sys.argv[1]))
+sch = json.load(open(sys.argv[1], encoding="utf-8"))   # Windows 的默认编码不是 UTF-8，要写明
 OUT = sys.argv[2]
 SEED = sch["seed"]
 OPS = sch.get("ops", ["成员1", "成员2", "成员3", "成员4", "成员5"])

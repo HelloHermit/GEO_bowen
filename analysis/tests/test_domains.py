@@ -1,6 +1,6 @@
 from analysis.pilot import config as C
 from analysis.pilot.domains import (auto_grade, describe, host_of, load_domain_map, main_domain, normalize_url,
-                                    registered_domain, wrapped_host)
+                                    registered_domain, wrapped_host, wrapper_problem)
 
 
 def test_host_and_main_domain():
@@ -88,5 +88,56 @@ def test_wrapper_links_are_graded_by_the_original_site():
     for bad in ("https://page.sm.cn/x?id=1", "https://page.sm.cn/x?h=not a host",
                 "https://page.sm.cn/x?h=page.sm.cn", "https://page.sm.cn/x?h="):
         assert wrapped_host(bad) == "" and describe(bad, dmap)["注册域名"] == "sm.cn"
+        assert wrapper_problem(bad)
     # 别的网站的 h 参数不当包装链接
     assert wrapped_host("https://www.bilibili.com/video?h=www.sohu.com") == ""
+    assert wrapper_problem("https://www.bilibili.com/video?h=www.sohu.com") == ""
+    assert wrapper_problem(url) == ""
+
+
+def test_wrapper_host_must_be_a_valid_hostname():
+    # Codex 评审：-bad.gov.cn 这类非法主机名不能展开，否则会按 gov.cn 判成 A
+    dmap = load_domain_map(C.DOMAIN_MAP)
+    fallback = describe("https://page.sm.cn/video?id=7", dmap)["域名级（自动）"]
+    for h in ("-bad.gov.cn", "bad-.gov.cn", "a" * 64 + ".gov.cn", "a..gov.cn", "1.2.3.4",
+              "www.bilibili.com:443", "gov.cn/x", "iknow.v4_3.quark.cn", "localhost"):
+        url = f"https://page.sm.cn/video?h={h}&id=7"
+        d = describe(url, dmap)
+        assert wrapped_host(url) == "" and wrapper_problem(url), h
+        assert d["注册域名"] == "sm.cn" and d["域名级（自动）"] == fallback, h
+    ok = "a" * 63 + ".gov.cn"
+    assert wrapped_host(f"https://page.sm.cn/video?h={ok}&id=7") == ok
+    assert wrapped_host("https://page.sm.cn/video?h=WWW.Bilibili.COM.&id=7") == "www.bilibili.com"
+
+
+def test_conflicting_wrapper_hosts_do_not_depend_on_order():
+    # Codex 评审：两个不一样的 h，只换了先后，规范网址相同，等级也必须相同
+    dmap = load_domain_map(C.DOMAIN_MAP)
+    a = "https://page.sm.cn/video?id=7&h=www.people.com.cn&h=www.bilibili.com"
+    b = "https://page.sm.cn/video?id=7&h=www.bilibili.com&h=www.people.com.cn"
+    assert wrapped_host(a) == wrapped_host(b) == ""
+    assert "几个不一样" in wrapper_problem(a) and "几个不一样" in wrapper_problem(b)
+    assert describe(a, dmap) == describe(b, dmap)
+    assert describe(a, dmap)["注册域名"] == "sm.cn"
+    # 同一个值写了两遍（大小写不同）不算冲突
+    same = "https://page.sm.cn/video?id=7&h=www.bilibili.com&h=WWW.bilibili.com"
+    assert wrapped_host(same) == "www.bilibili.com" and wrapper_problem(same) == ""
+
+
+def test_wrapper_pages_are_identified_by_path_host_and_id():
+    # 同一个视频带着不同的搜索词、标题、统计参数，算同一网页
+    base = "https://page.sm.cn/blm/video-page-710/video?h=www.bilibili.com&id=26_79"
+    one = normalize_url(base + "&q=%E6%AF%94&title=a&bucket=1&from=x&uc_param_str=dn")
+    two = normalize_url(base + "&q=%E4%BA%9A&title=b&highLight=c")
+    assert one == two == "https://page.sm.cn/blm/video-page-710/video?h=www.bilibili.com&id=26_79"
+    assert normalize_url(base.replace("h=www.bilibili.com", "h=WWW.Bilibili.com")) == one
+    # 视频、页面类型、条目不同，就是不同网页
+    assert normalize_url(base.replace("26_79", "26_80")) != one
+    assert normalize_url(base.replace("video-page-710/video", "midpage-317/index")) != one
+    assert normalize_url(base + "&itemId=1") != normalize_url(base + "&itemId=2")
+    # 没有 id、id 有几个、原站参数有问题的，参数全部保留，不合并
+    for url in ("https://page.sm.cn/x?h=www.bilibili.com&q=1",
+                "https://page.sm.cn/x?h=www.bilibili.com&id=1&id=2&q=1",
+                "https://page.sm.cn/x?h=-bad.gov.cn&id=7&q=1",
+                "https://page.sm.cn/x?h=www.people.com.cn&h=www.bilibili.com&id=7&q=1"):
+        assert normalize_url(url) != normalize_url(url.replace("q=1", "q=2")), url

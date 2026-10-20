@@ -23,7 +23,7 @@ import pandas as pd
 from . import config as C
 from . import metrics as M
 from . import workbooks as W
-from .domains import auto_grade, describe, load_domain_map
+from .domains import auto_grade, describe, load_domain_map, wrapper_problem
 
 PLATFORM_ALIASES = {"deepseek": "DeepSeek", "深度求索": "DeepSeek", "腾讯元宝": "元宝",
                     "通义千问": "千问", "阿里千问": "千问", "通义": "千问", "qwen": "千问"}
@@ -140,11 +140,11 @@ def _sha_file(path):
 
 
 def _sha_frame(df):
-    """表格内容的指纹，和行的先后无关。"""
+    """表格内容的指纹，和行的先后无关。换行固定为 \\n，Windows 和 Linux 上算出来一样。"""
     d = df.astype(str)
     if len(d):
         d = d.sort_values(list(d.columns), kind="mergesort")
-    return _sha(d.to_csv(index=False).encode("utf-8"))
+    return _sha(d.to_csv(index=False, lineterminator="\n").encode("utf-8"))
 
 
 # ---------- 第 1 步：合并记录表 ----------
@@ -393,6 +393,10 @@ def merge(data_dir=C.DATA_DIR, out_dir=C.OUT_DIR, domain_map=C.DOMAIN_MAP):
                            columns=["主机名", "主域名", "注册域名", "域名级（自动）", "规范网址"])
     cites = pd.concat([cites, derived], axis=1)
     cites["引用编号"] = cites["回答编号"] + "-" + cites["序号"].astype(str)
+    why = cites["链接"].map(wrapper_problem)
+    bad_wrap = [f"{cid}（{w}）" for cid, w in zip(cites["引用编号"], why) if w]
+    if bad_wrap:
+        notes["包装链接的原站参数有问题，没有按原站定级（多半是“待定”），标注时打开网页核对"] = bad_wrap
 
     no_link = cites[cites["链接"] == ""]["引用编号"].tolist()
     if no_link:

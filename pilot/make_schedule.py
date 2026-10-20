@@ -65,7 +65,9 @@ L = loads(app, cross)
 json.dump({"seed": SEED, "ops": ops, "collectors": collectors, "checker": checker, "plats": plats,
            "app_plats": app_plats, "assign": assign, "by_op": by_op,
            "order": {f"{r}|{o}": s for (r, o), s in order.items()},
-           "app": app, "cross": cross}, open(sys.argv[1], "w"), ensure_ascii=False, indent=1)
+           "app": app, "cross": cross},
+          open(sys.argv[1], "w", encoding="utf-8", newline="\n"),   # 固定 UTF-8 和 \n：Windows 上重新生成也逐字节相同
+          ensure_ascii=False, indent=1)
 print("seed", SEED, "tries", tries)
 for op in ops:
     print(op, len(by_op[op]), by_op[op], "App", [q for q in app if assign[q] == op],

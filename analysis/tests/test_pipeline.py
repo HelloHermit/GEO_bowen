@@ -381,6 +381,26 @@ def test_finalize_refuses_when_pages_changed_after_kappa(demo, tmp_path):
 
 
 # 评审·会算错 4：回答全文改了，旧采纳判定不能套用
+def test_bad_wrapper_links_are_listed_in_merge_check(demo, tmp_path):
+    # Codex 任务 3：原站参数互相矛盾的包装链接不按原站定级，合并检查里列出来
+    data, out = _copy_demo(demo, tmp_path)
+    path = sorted(data.glob("*.xlsx"))[0]
+    link = "https://page.sm.cn/video?id=7&h=www.people.com.cn&h=www.bilibili.com"
+
+    def fn(ws, col):
+        ws.cell(row=3, column=col["链接"]).value = link     # 第 2 行是模板的示例行，合并时跳过
+    _edit(path, "引用记录", fn)
+    res = P.merge(data, out)
+    cites = P._read(out / "citations.csv")
+    hit = cites[cites["链接"] == link]
+    assert len(hit) == 1
+    cid = hit["引用编号"].iloc[0]
+    listed = [v for k, v in res["notes"].items() if k.startswith("包装链接")]
+    assert listed and listed[0] == [f"{cid}（有几个不一样的 h 参数）"]
+    assert hit["注册域名"].iloc[0] == "sm.cn" and hit["域名级（自动）"].iloc[0] == "待定"
+    assert "包装链接" in (out / "合并检查.md").read_text(encoding="utf-8")
+
+
 def test_changed_answer_text_drops_old_adoption(demo, tmp_path):
     data, out = _copy_demo(demo, tmp_path)
     ad = W.read_adoption_workbook(out / "采纳判定.xlsx")

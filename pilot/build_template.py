@@ -174,6 +174,7 @@ for op in lists["F"]:
         add(op, "R2", seq, q, plat, "网页", "第 1 轮结束至少 48 小时后"); seq += 1
 dv = DataValidation(type="list", formula1=rng("E"), allow_blank=True)
 ex.add_data_validation(dv); dv.add(f"I2:I{r - 1}")
+ex.auto_filter.ref = f"A1:J{r - 1}"   # 队员用筛选只看自己的行，不删别人的行
 n_exec = r - 2
 
 # ---------- 回答记录 ----------
@@ -205,7 +206,7 @@ ci = wb.create_sheet("引用记录", 4)
 ccols = ["引用编号", "回答编号", "序号", "标题", "链接", "显示来源名",
          "主机名", "主域名", "注册域名", "域名级（自动）", "备注"]
 header(ci, ccols, [32, 30, 6, 36, 40, 14, 22, 22, 18, 10, 30])
-N_CIT = 1600
+N_CIT = 2400   # 每个回答的参考资料常有 10–20 条，一人 92 个回答可能超过 1600 条
 SUF3 = 'OR(RIGHT(H{r},7)=".com.cn",RIGHT(H{r},7)=".gov.cn",RIGHT(H{r},7)=".org.cn",RIGHT(H{r},7)=".net.cn",RIGHT(H{r},7)=".edu.cn")'
 inputs_c = (2, 3, 4, 5, 6, 11)
 eg_c = {2: "R1-成员1-M-R1-豆包-网页", 3: 1, 4: "（示例）甲状腺结节怎么查、怎么治", 5: "https://health.people.com.cn/n1/2026/1020/c14739-0000000.html",

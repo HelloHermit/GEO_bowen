@@ -48,6 +48,20 @@ def test_bootstrap_deterministic_and_brackets_point():
     assert abs((g[2] - g[1]) - (a[2] - a[1])) < 0.05     # 两种算法的区间宽度相近
 
 
+def test_bootstrap_stratified_keeps_layer_sizes():
+    # 两层各 5 题：A 层全是 1，B 层全是 0，每题 2 条。分层后每次都抽到 5 + 5 题，比例恒为 0.5；
+    # 不分层时两层题数会变，区间变宽。
+    df = pd.DataFrame({"题号": np.repeat([f"A{i}" for i in range(5)] + [f"B{i}" for i in range(5)], 2),
+                       "层": ["A"] * 10 + ["B"] * 10,
+                       "y": [1.0] * 10 + [0.0] * 10})
+    point, lo, hi = M.bootstrap_proportion(df, "题号", "y", b=500, seed=3, strata="层")
+    assert (point, lo, hi) == (0.5, 0.5, 0.5)
+    _, lo2, hi2 = M.bootstrap_proportion(df, "题号", "y", b=500, seed=3)
+    assert lo2 < 0.5 < hi2
+    again = M.bootstrap_proportion(df, "题号", "y", b=500, seed=3, strata=["层"])
+    assert again == (point, lo, hi)
+
+
 def test_bootstrap_ignores_missing():
     df = pd.DataFrame({"题号": ["a", "a", "b", "b"], "y": [1, None, 0, 0]})
     point, lo, hi = M.bootstrap_proportion(df, "题号", "y", b=200, seed=0)

@@ -62,20 +62,39 @@ def cluster_bootstrap(df, cluster_col, stat, b=2000, seed=0, alpha=0.05):
     return point, float(lo), float(hi)
 
 
-def bootstrap_proportion(df, cluster_col, flag, b=2000, seed=0, alpha=0.05):
+def bootstrap_proportion(df, cluster_col, flag, b=2000, seed=0, alpha=0.05, strata=None):
     """cluster_bootstrap 的快速版，专用于“某个 0/1 列的平均值”：先按组求和、计数，再整组重抽样。
 
     flag 为空的行不计入；返回 (点估计, 下限, 上限)。
+    strata 给出列名（或列名列表）时分层重抽样：各组按所在层归类，每层在本层的组里有放回地抽同样多个组，
+    保持设计固定的各层题数（例如预实验每个“领域 × 题型”5 道题）。层取每组第一行的值。
     """
-    d = pd.DataFrame({"g": df[cluster_col], "y": pd.to_numeric(df[flag], errors="coerce")}).dropna()
+    cols = {"g": df[cluster_col], "y": pd.to_numeric(df[flag], errors="coerce")}
+    if strata:
+        names = [strata] if isinstance(strata, str) else list(strata)
+        key = df[names[0]].astype(str)
+        for name in names[1:]:
+            key = key + "·" + df[name].astype(str)
+        cols["s"] = key
+    d = pd.DataFrame(cols).dropna(subset=["g", "y"])
     if d.empty:
         return float("nan"), float("nan"), float("nan")
-    grp = d.groupby("g", sort=True)["y"]
-    sums, counts = grp.sum().to_numpy(dtype=float), grp.size().to_numpy(dtype=float)
+    grp = d.groupby("g", sort=True)
+    sums, counts = grp["y"].sum().to_numpy(dtype=float), grp["y"].size().to_numpy(dtype=float)
     point = float(sums.sum() / counts.sum())
     rng = np.random.default_rng(seed)
-    pick = rng.integers(0, len(sums), size=(b, len(sums)))
-    vals = sums[pick].sum(axis=1) / counts[pick].sum(axis=1)
+    if not strata:
+        pick = rng.integers(0, len(sums), size=(b, len(sums)))
+        vals = sums[pick].sum(axis=1) / counts[pick].sum(axis=1)
+    else:
+        layer = grp["s"].first().to_numpy()
+        tot_s, tot_c = np.zeros(b), np.zeros(b)
+        for name in sorted(set(layer)):
+            idx = np.flatnonzero(layer == name)
+            pick = rng.integers(0, len(idx), size=(b, len(idx)))
+            tot_s += sums[idx][pick].sum(axis=1)
+            tot_c += counts[idx][pick].sum(axis=1)
+        vals = tot_s / tot_c
     lo, hi = np.quantile(vals, [alpha / 2, 1 - alpha / 2])
     return point, float(lo), float(hi)
 

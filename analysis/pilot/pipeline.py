@@ -1220,13 +1220,14 @@ def report(out_dir=C.OUT_DIR, b=C.BOOTSTRAP_B, seed=C.SEED, note=None, domain_ma
 
         def ci(df, col):
             nonlocal degenerate
-            p, lo, hi_ = M.bootstrap_proportion(df, "题号", col, b=b, seed=seed)
+            p, lo, hi_ = M.bootstrap_proportion(df, "题号", col, b=b, seed=seed, strata=["领域", "题型"])
             text, deg = _ci_text(p, lo, hi_, df.loc[df[col].notna(), "题号"].nunique())
             degenerate |= deg
             return _pct(p), text
 
         L += ["## 4. 评级错配有多常见", "",
-              "比例的 95% 置信区间按题整组重抽样（bootstrap）。“去重”指同一道题里重复出现的网页只算一次。"
+              "比例的 95% 置信区间按题整组重抽样（bootstrap），在“领域 × 题型”各层内分别抽题，保持设计固定的各层题数。"
+              "“去重”指同一道题里重复出现的网页只算一次。"
               f"页面打不开、域名级还没定下来或不在标注范围内的 {excluded} 条引用不计入。", "",
               "| 范围 | 条数 | 严格口径 | 95% 区间 | 宽口径 | 95% 区间 |", "|---|---|---|---|---|---|"]
         for name, df in (("全部引用", cf), ("全部引用（去重）", dedup),

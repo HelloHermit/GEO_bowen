@@ -1143,14 +1143,14 @@ def report(out_dir=C.OUT_DIR, b=C.BOOTSTRAP_B, seed=C.SEED, note=None, domain_ma
     elif med_two < C.JACCARD_LOW:
         rule = "中位数低于 0.4：正式实验至少测 3 轮，分散在不同日期"
     else:
-        rule = "介于 0.4 和 0.6 之间：方案没有规定，需要讨论测几轮"
+        rule = "介于 0.4 和 0.6 之间：正式实验测 3 轮（10/22 补定）"
     decisions.append(("两轮重合度", _num(med_two), rule))
     cross = pairs[pairs["类型"] == "交叉核对"]
     same_cells = two.merge(cross[["题号", "平台"]].drop_duplicates(), on=["题号", "平台"])
     med_cross, med_same = _median(cross["J"]), _median(same_cells["J"])
     if math.isnan(med_cross) or math.isnan(med_same):
         rule_acc = "数据不足"
-    elif med_cross < med_same - C.ACCOUNT_GAP:
+    elif med_same - med_cross >= C.ACCOUNT_GAP - 1e-9:
         rule_acc = f"比同一批题的两轮重合度低 {med_same - med_cross:.2f}，明显更低：正式实验统一使用新注册账号"
     else:
         rule_acc = "没有明显更低：账号差别影响不大"
@@ -1245,7 +1245,7 @@ def report(out_dir=C.OUT_DIR, b=C.BOOTSTRAP_B, seed=C.SEED, note=None, domain_ma
         elif strict_pages == 0:
             rule_mis = "一个都没有：正式实验重心移到沙盒实验和防御参数优化，“没发现”也写进报告"
         else:
-            rule_mis = "1–9 个：方案没有规定，需要讨论"
+            rule_mis = "1–9 个：错配分析照做，只作描述；正式样本量按宽口径比例规划（10/22 补定）"
         decisions.append(("严格口径错配案例", f"{strict_pages} 个网页（{strict_pairs} 个题目×网页）", rule_mis))
         L += ["", f"- 严格口径的错配网页 {strict_pages} 个：{rule_mis}", "",
               "| 分组 | 取值 | A/B 引用数 | 严格口径 | 宽口径 |", "|---|---|---|---|---|"]

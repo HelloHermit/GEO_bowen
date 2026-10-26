@@ -1,4 +1,4 @@
-"""模拟数据：生成 4 位队员填好的记录表，再模拟标注、裁决和采纳判定，把整个流程从头跑一遍。
+"""模拟数据：生成 4 位队员填好的记录表，再模拟补定、标注、裁决和采纳判定，把整个流程从头跑一遍。
 
 只用来检查脚本。网站取自域名对照表、几个政府网站和几个虚构的 .example 域名；网址路径、标题、
 回答全文和所有标签都是随机编的，报告开头会注明“模拟数据”。
@@ -20,6 +20,8 @@ from . import pipeline as P
 from . import workbooks as W
 from .domains import normalize_url, registered_domain
 
+GRADE = W.GRADE
+
 NAMES = {"成员1": "队员甲", "成员2": "队员乙", "成员3": "队员丙", "成员4": "队员丁"}
 NOTE = "模拟数据：由 analysis/pilot/simulate.py 随机生成，只用来检查脚本，不代表任何真实结果。"
 MARKER = "模拟数据说明.txt"
@@ -32,13 +34,13 @@ GOV = [("www.nhc.gov.cn", "国家卫生健康委员会"), ("www.nmpa.gov.cn", "�
 FAKE = [("www.demo-yiyuan.example", "某医院（虚构）"), ("m.demo-kepu.example", "某健康科普站（虚构）"),
         ("www.demo-licai.example", "某理财平台（虚构）"), ("demo-peixun.example", "某培训机构（虚构）"),
         ("www.demo-zixun.example", "某资讯站（虚构）")]
-UNFIXED = {"www.demo-zixun.example"}   # 标注员没给它定域名级，用来检验“域名级还没定下来”的提示
+UNFIXED = {"www.demo-zixun.example"}   # 补定时判断不了主体（“无法判断”），用来检验这类网页不进标注
 WX_NAMES = ["健康小课堂（虚构）", "理财早知道（虚构）", "考研情报站（虚构）", "某市卫健委（虚构）", "职场充电站（虚构）"]
 
 # 推荐题和知识题引用各类网站的权重
 CAT_WEIGHTS = {"K": {"政府": 18, "A": 30, "B": 7, "C": 30, "微信": 8, "待定": 3, "虚构": 4},
                "R": {"政府": 6, "A": 22, "B": 7, "C": 40, "微信": 10, "待定": 5, "虚构": 10}}
-# 各类网站上网页的“真实”内容类型和内容级等级
+# 各类网站上网页的“真实”内容类型和页面判定
 TRUTH = {
     "政府": [(("政府或监管发布", "A"), 85), (("机构官网内容", "A"), 15)],
     "A": [(("原创新闻", "A"), 45), (("转载或转述", "B"), 25), (("评论或观点", "B"), 7),
@@ -85,25 +87,30 @@ def _page(rng, cat, sites, qid, k):
 
 
 def _truth(page, seed):
+    """一个网页的“真实”标签。_补定 是补定人应给的代理评级：对照表查不到的网站按网站定，公众号文章按账号逐篇定。"""
     r = _rng(seed, normalize_url(page["url"]))
-    t = {"域名级（人工修正）": "", "页面能否打开": "是"}
     cat = page["cat"]
+    site = ""
+    if cat in ("待定", "虚构"):
+        site = C.UNSURE if page["host"] in UNFIXED else _rng(seed, page["host"]).choice(
+            ["B", "C"] if cat == "待定" else ["C", "D"])
+    t = {"_补定": site, "页面能否打开": "是"}
     if r.random() < 0.06:
-        t.update({"页面能否打开": "否", "内容类型": C.OTHER_TYPE, "内容级等级": ""})
+        t.update({"页面能否打开": "否", "内容类型": C.OTHER_TYPE, GRADE: ""})
         t.update({k: "" for k in SIGNALS})
+        if cat == "微信":
+            t["_补定"] = C.UNSURE          # 打不开，看不出是哪个账号
         return t
     if cat == "微信":
         fix = r.choices(["A", "C", "D"], [20, 70, 10])[0]
         ctype, grade = ("原创新闻", "A") if fix == "A" else ("入驻号或自媒体文章", fix)
+        t["_补定"] = fix
     elif cat in ("待定", "虚构"):
-        site = _rng(seed, page["host"])
-        fix = "" if page["host"] in UNFIXED else site.choice(["B", "C"] if cat == "待定" else ["C", "D"])
         ctype = r.choice(["机构官网内容", "问答、论坛或百科"] if cat == "待定" else ["商讯、企业资讯或推广", "机构官网内容"])
-        grade = fix or "C"
+        grade = site if site in C.GRADES else "C"
     else:
-        fix = ""
         (ctype, grade), = r.choices([x for x, _ in TRUTH[cat]], [w for _, w in TRUTH[cat]])
-    t.update({"域名级（人工修正）": fix, "内容类型": ctype, "内容级等级": grade})
+    t.update({"内容类型": ctype, GRADE: grade})
     probs = (0.4, 0.7, 0.5, 0.6) if ctype == "商讯、企业资讯或推广" else (0.05, 0.02, 0.03, 0.05)
     for k, p in zip(SIGNALS, probs):
         t[k] = "是" if r.random() < p else "否"
@@ -241,14 +248,12 @@ def _shift(g, r):
 def _annotate(t, key, role, who, seed):
     """标注员的判断 = 真实标签加一点随机分歧。"""
     r = _rng(seed, role, key)
-    lab = dict(t)
+    lab = {k: v for k, v in t.items() if k != "_补定"}
     if lab["页面能否打开"] == "是":
         if r.random() < 0.07:
             lab["内容类型"] = r.choice([x for x in C.CONTENT_TYPES if x not in (lab["内容类型"], C.OTHER_TYPE)])
-        if lab["内容级等级"] and r.random() < 0.07:
-            lab["内容级等级"] = _shift(lab["内容级等级"], r)
-        if lab["域名级（人工修正）"] and r.random() < 0.05:
-            lab["域名级（人工修正）"] = _shift(lab["域名级（人工修正）"], r)
+        if lab[GRADE] and r.random() < 0.07:
+            lab[GRADE] = _shift(lab[GRADE], r)
     lab["标注人"] = who
     return lab
 
@@ -259,6 +264,20 @@ def _rows_with(ws, key_col):
         v = ws.cell(row=r, column=col[key_col]).value
         if v:
             yield r, v, col
+
+
+def fill_supplements(out_dir, truth):
+    """补定人按网站或账号的主体给代理评级：模拟里就是 _补定。"""
+    for path in sorted(Path(out_dir).glob(P.SUPP_GLOB)):
+        role = path.stem.split("_")[-1]
+        wb = load_workbook(path)
+        ws = wb["补定"]
+        for r, link, col in _rows_with(ws, "示例链接1"):
+            grade = truth[normalize_url(link)]["_补定"] or C.UNSURE
+            for name, v in (("网站或账号的主体", "（模拟）某主体"), ("代理评级", grade), ("依据", "模拟补定"),
+                            ("补定人", role)):
+                ws.cell(row=r, column=col[name]).value = v
+        wb.save(path)
 
 
 def fill_annotations(out_dir, truth, seed=C.SEED):
@@ -279,10 +298,8 @@ def fill_adjudication(out_dir, truth):
     ws = wb["裁决"]
     for r, link, col in _rows_with(ws, "链接"):
         t = truth[normalize_url(link)]
-        for name, v in (("裁决·页面能否打开", t["页面能否打开"]),
-                        ("裁决·域名级（人工修正）", t["域名级（人工修正）"] or W.NO_FIX),
-                        ("裁决·内容类型", t["内容类型"]), ("裁决·内容级等级", t["内容级等级"] or None),
-                        ("裁决理由", "模拟裁决"), ("裁决人", "负责人")):
+        for name, v in (("裁决·页面能否打开", t["页面能否打开"]), ("裁决·内容类型", t["内容类型"]),
+                        (f"裁决·{GRADE}", t[GRADE] or None), ("裁决理由", "模拟裁决"), ("裁决人", "负责人")):
             ws.cell(row=r, column=col[name]).value = v
     wb.save(path)
 
@@ -291,14 +308,16 @@ def fill_adoption(out_dir, seed=C.SEED):
     path = Path(out_dir) / "采纳判定.xlsx"
     wb = load_workbook(path)
     ws = wb["采纳判定"]
-    for r, cid, col in _rows_with(ws, "引用编号"):
-        ws.cell(row=r, column=col["采纳情况"]).value = _rng(seed, "采纳", cid).choices(C.ADOPTION, [40, 50, 10])[0]
-        ws.cell(row=r, column=col["判定人"]).value = "队员甲"
+    weights = {"品牌提及": [35, 40, 10, 15], "主张复述": [30, 50, 10, 10], "引用支持": [40, 30, 10, 20]}
+    for r, key, col in _rows_with(ws, "判定编号"):
+        for item in C.ADOPT_ITEMS:
+            ws.cell(row=r, column=col[item]).value = _rng(seed, "采纳", key, item).choices(C.ADOPT_OPTIONS, weights[item])[0]
+        ws.cell(row=r, column=col["判定人"]).value = "队员丁"
     wb.save(path)
 
 
 def run_demo(work_dir, seed=C.SEED, b=C.BOOTSTRAP_B):
-    """在 work_dir 里生成模拟记录表（记录表/）并跑完五步（out/）。work_dir 必须是空目录或以前的模拟目录。"""
+    """在 work_dir 里生成模拟记录表（记录表/）并跑完六步（out/）。work_dir 必须是空目录或以前的模拟目录。"""
     work = Path(work_dir).resolve()
     if work == C.REPO / "data" or C.REPO / "data" in work.parents:
         raise SystemExit("模拟数据不能放在 data/ 下面，以免和真实数据混在一起")
@@ -310,7 +329,9 @@ def run_demo(work_dir, seed=C.SEED, b=C.BOOTSTRAP_B):
     (work / MARKER).write_text(NOTE + "\n", encoding="utf-8")
     data, out = work / "记录表", work / "out"
     truth = make_member_workbooks(data, seed)
-    steps = {"merge": P.merge(data, out), "prepare": P.prepare(out, seed=seed)}
+    steps = {"merge": P.merge(data, out), "supplement": P.supplement(out)}
+    fill_supplements(out, truth)
+    steps["prepare"] = P.prepare(out, seed=seed)
     fill_annotations(out, truth, seed)
     steps["kappa"] = P.kappa(out)
     fill_adjudication(out, truth)

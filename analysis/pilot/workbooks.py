@@ -154,18 +154,20 @@ def _note_sheet(wb, lines):
 
 # ---------- 标注工作簿 ----------
 
-ANNOT_AUTO = ["页面编号", "链接", "标题", "显示来源名", "主域名", "注册域名", "域名级（自动）", "被引次数"]
-ANNOT_INPUT = ["域名级（人工修正）", "页面能否打开", "内容类型", "内容级等级", *C.SIGNALS, "标注人", "备注"]
-ANNOT_FORMULA = ["域名级（最终）", "错配（严格口径）", "错配（宽口径）"]
+GRADE = "页面判定"     # 标注员给页面定的 A–D（手册第一版叫“内容级等级”）
+ANNOT_AUTO = ["页面编号", "链接", "标题", "显示来源名", "主域名", "注册域名", "被引次数"]
+ANNOT_INPUT = ["页面能否打开", "内容类型", GRADE, *C.SIGNALS, "标注人", "备注"]
 
 
 def write_annotation_workbook(path, pages, role):
-    """pages 需含 ANNOT_AUTO 各列。每行一个网页，黄色列由标注人填写；role 只用在说明页的标题里。"""
+    """pages 需含 ANNOT_AUTO 各列。每行一个网页，黄色列由标注人填写；role 只用在说明页的标题里。
+
+    不放网站代理评级（10/26 定，同步清单 C-5）：页面判定冻结后，脚本再合并代理评级、算错配。"""
     wb = Workbook()
     ws = wb.active
     ws.title = "页面"
-    cols = ANNOT_AUTO + ANNOT_INPUT + ANNOT_FORMULA
-    widths = [9, 40, 36, 14, 22, 18, 9, 7] + [10, 8, 20, 8, 8, 10, 10, 10, 9, 24] + [9, 9, 9]
+    cols = ANNOT_AUTO + ANNOT_INPUT
+    widths = [9, 40, 36, 14, 22, 18, 7] + [8, 20, 9, 8, 8, 10, 10, 9, 24]
     _header(ws, cols, widths)
     n = len(pages)
     idx = {name: i for i, name in enumerate(cols, start=1)}
@@ -183,33 +185,18 @@ def write_annotation_workbook(path, pages, role):
         for name in ANNOT_INPUT:
             cell = ws.cell(row=r, column=idx[name])
             cell.fill, cell.border, cell.font = FILL_IN, BORDER, F_NORM
-        g, k = letter["域名级（自动）"], letter["域名级（人工修正）"]
-        t, gr, fin = letter["内容类型"], letter["内容级等级"], letter["域名级（最终）"]
-        ws.cell(row=r, column=idx["域名级（最终）"], value=f'=IF({k}{r}<>"",{k}{r},{g}{r})')
-        ws.cell(row=r, column=idx["错配（严格口径）"],
-                value=f'=IF(OR({fin}{r}="",{t}{r}=""),"",IF(AND({fin}{r}="A",OR({t}{r}="商讯、企业资讯或推广",'
-                      f'{t}{r}="入驻号或自媒体文章")),1,0))')
-        ws.cell(row=r, column=idx["错配（宽口径）"],
-                value=f'=IF(OR({fin}{r}="",{gr}{r}=""),"",IF(AND(OR({fin}{r}="A",{fin}{r}="B"),'
-                      f'IFERROR(FIND({gr}{r},"ABCD")>FIND({fin}{r},"ABCD"),FALSE)),1,0))')
-        for name in ANNOT_FORMULA:
-            c = ws.cell(row=r, column=idx[name])
-            c.font, c.border = F_NORM, BORDER
-    refs = _options_sheet(wb, {"域名级": C.DOMAIN_GRADE_OPTIONS, "是否": C.YES_NO,
-                               "内容类型": C.CONTENT_TYPES, "内容级等级": C.GRADES})
-    _validate(ws, refs["域名级"], letter["域名级（人工修正）"], n)
+    refs = _options_sheet(wb, {"是否": C.YES_NO, "内容类型": C.CONTENT_TYPES, GRADE: C.GRADES})
     _validate(ws, refs["是否"], letter["页面能否打开"], n)
     _validate(ws, refs["内容类型"], letter["内容类型"], n)
-    _validate(ws, refs["内容级等级"], letter["内容级等级"], n)
+    _validate(ws, refs[GRADE], letter[GRADE], n)
     for name in C.SIGNALS:
         _validate(ws, refs["是否"], letter[name], n)
-    ws.cell(row=1, column=idx["域名级（自动）"]).comment = Comment(
-        "gov.cn 结尾为 A；否则按 pilot/domain_map.csv 查表；查不到为“待定”。", "脚本")
     _note_sheet(wb, [
         f"GEO 预实验标注工作簿（{role}）",
         "每行一个网页。同一个网页在不同回答里被引用，只在这里标一次。",
-        "浅黄色的列由你填写，规则见《GEO 标注手册（第一版）》：域名级等级、内容类型、内容级等级、付费信号。",
-        "“域名级（最终）”和两个错配列由公式计算，不要改。“是否被采纳”不在这里填，定稿后会另发一张采纳判定表。",
+        "浅黄色的列由你填写，规则见《GEO 标注手册（第二版）》：页面能否打开、内容类型、页面判定（A–D）、四项付费信号。",
+        "表里只放网站代理评级为 A、B 的网页，但不显示代理评级，也请不要去查这个网站的等级：只看这一页本身判断。",
+        "“是否被采纳”不在这里填，定稿后会另发一张采纳判定表。",
         "请独立标注，不要和其他标注员商量，也不要参考 AI 的判断。拿不准的写进“备注”。",
         f"生成时间：{datetime.now():%Y-%m-%d %H:%M}",
     ])
@@ -232,20 +219,69 @@ def read_annotation_workbook(path):
     return df[df["页面编号"] != ""].reset_index(drop=True)
 
 
+# ---------- 代理评级补定表 ----------
+
+SUPP_AUTO = ["补定编号", "类型", "主域名", "注册域名", "规范网址", "显示来源名", "示例标题",
+             "示例链接1", "示例链接2", "示例链接3", "被引次数"]
+SUPP_INPUT = ["网站或账号的主体", "代理评级", "依据", "补定人", "备注"]
+SUPP_COLS = SUPP_AUTO + SUPP_INPUT
+
+
+def write_supplement_workbook(path, rows, role, batch):
+    """对照表查不到等级的网站（或公众号文章、包装链接的网页），由不做页面判定的人只看主体补定代理评级。"""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "补定"
+    _header(ws, SUPP_COLS, [10, 8, 22, 18, 30, 16, 30, 36, 24, 24, 7, 24, 9, 30, 9, 20])
+    n = len(rows)
+    for r, (_, row) in enumerate(rows.iterrows(), start=2):
+        for j, name in enumerate(SUPP_COLS, start=1):
+            v = row.get(name, "")
+            cell = ws.cell(row=r, column=j, value=None if pd.isna(v) or v == "" else v)
+            cell.font, cell.border = F_NORM, BORDER
+            if name in SUPP_INPUT:
+                cell.fill = FILL_IN
+            if name.startswith("示例链接") and isinstance(v, str) and v:
+                cell.hyperlink = v
+                cell.font = Font(name=FONT, size=10, color="0563C1", underline="single")
+    refs = _options_sheet(wb, {"代理评级": C.SUPP_OPTIONS})
+    _validate(ws, refs["代理评级"], get_column_letter(SUPP_COLS.index("代理评级") + 1), n)
+    _note_sheet(wb, [
+        f"网站代理评级补定表（第 {batch} 批，{role}）",
+        "这些网站在域名对照表里查不到等级。请只看网站或账号的主体（谁在运营），按《GEO 标注手册（第二版）》第一步定 A–D，"
+        "不看具体某一页写了什么，也不要问 AI。",
+        "“类型”为“网站”的，一行一个网站，示例链接只用来帮你认出网站；为“账号”的（微信公众号等）和“网页”的（搜索引擎包装链接），"
+        "一行一个网页，打开示例链接，看是哪个账号或哪个网站发的，再按它的主体定级。",
+        f"判断不了主体的，代理评级选“{C.UNSURE}”，这些网页不做页面判定。依据写一句即可，例如“稿源单位名单·中央新闻网站”。",
+        "补完把文件原样交回项目负责人。不要增删行，不要改灰色各列。",
+    ])
+    wb.save(path)
+
+
+def read_supplement_workbook(path):
+    wb = load_workbook(path, data_only=True, read_only=True)
+    df = pd.DataFrame(_rows(wb["补定"]))
+    wb.close()
+    for k in SUPP_COLS:
+        if k not in df.columns:
+            df[k] = ""
+        df[k] = df[k].map(_text)
+    return df[df["补定编号"] != ""].reset_index(drop=True)
+
+
 # ---------- 裁决表 ----------
 
-ADJ_LABELS = ["页面能否打开", "域名级（人工修正）", "内容类型", "内容级等级"]   # 双人标注要比对的四项
-ADJ_COLS = (["页面编号", "链接", "标题", "主域名", "域名级（自动）"]
+ADJ_LABELS = ["页面能否打开", "内容类型", GRADE]   # 双人标注要比对的三项
+ADJ_COLS = (["页面编号", "链接", "标题", "主域名"]
             + [f"{who}·{f}" for who in ("主标注", "副标注", "裁决") for f in ADJ_LABELS]
             + ["裁决理由", "裁决人"])
-NO_FIX = "不修正"   # 裁决认为域名级不需要人工修正时填这个，和“还没裁决”的空白区分开
 
 
 def write_adjudication_workbook(path, rows):
     wb = Workbook()
     ws = wb.active
     ws.title = "裁决"
-    _header(ws, ADJ_COLS, [9, 40, 36, 20, 9] + [8, 9, 18, 9] * 3 + [30, 9])
+    _header(ws, ADJ_COLS, [9, 40, 36, 20] + [8, 18, 9] * 3 + [30, 9])
     n = len(rows)
     for r, (_, row) in enumerate(rows.iterrows(), start=2):
         for j, name in enumerate(ADJ_COLS, start=1):
@@ -256,21 +292,19 @@ def write_adjudication_workbook(path, rows):
                 cell.fill = FILL_IN
             if name == "链接" and isinstance(v, str) and v:
                 cell.hyperlink = v
-    refs = _options_sheet(wb, {"是否": C.YES_NO, "域名级": C.DOMAIN_GRADE_OPTIONS + [NO_FIX],
-                               "内容类型": C.CONTENT_TYPES, "内容级等级": C.GRADES})
+    refs = _options_sheet(wb, {"是否": C.YES_NO, "内容类型": C.CONTENT_TYPES, GRADE: C.GRADES})
     letter = {name: get_column_letter(i) for i, name in enumerate(ADJ_COLS, start=1)}
     _validate(ws, refs["是否"], letter["裁决·页面能否打开"], n)
-    _validate(ws, refs["域名级"], letter["裁决·域名级（人工修正）"], n)
     _validate(ws, refs["内容类型"], letter["裁决·内容类型"], n)
-    _validate(ws, refs["内容级等级"], letter["裁决·内容级等级"], n)
+    _validate(ws, refs[GRADE], letter[f"裁决·{GRADE}"], n)
     _note_sheet(wb, [
         "双人标注分歧裁决表",
-        "这里只列两位标注员意见不一致的网页：页面能否打开、域名级人工修正、内容类型、内容级等级四项中至少一项不同。",
-        "两人一致的项已经预填，可以改。按《GEO 标注手册（第一版）》裁决，填写裁决结果和一句理由；规则需要修订的，在理由里写明。",
-        f"域名级人工修正：只要有一人填了，裁决就不能空着；认为不需要人工修正，就选“{NO_FIX}”。",
-        f"页面能否打开裁决为“否”的，内容类型选“{C.OTHER_TYPE}”，内容级等级空着；"
-        f"能打开、内容类型是“{C.OTHER_TYPE}”的，内容级等级也可以空着。",
-        "四项要互相一致，finalize 会检查；只按单元格里的选项算，手打的近似写法会被退回。",
+        f"这里只列两位标注员意见不一致的网页：页面能否打开、内容类型、{GRADE}三项中至少一项不同。",
+        "两人一致的项已经预填，可以改。按《GEO 标注手册（第二版）》裁决，填写裁决结果和一句理由；规则需要修订的，在理由里写明。",
+        "表里不显示网站代理评级，裁决时也只看页面本身，不参考 AI 的判断。",
+        f"页面能否打开裁决为“否”的，内容类型选“{C.OTHER_TYPE}”，{GRADE}空着；"
+        f"能打开、内容类型是“{C.OTHER_TYPE}”的，{GRADE}也可以空着。",
+        "三项要互相一致，finalize 会检查；只按单元格里的选项算，手打的近似写法会被退回。",
     ])
     wb.save(path)
 
@@ -288,15 +322,17 @@ def read_adjudication_workbook(path):
 
 # ---------- 采纳判定表 ----------
 
-ADOPT_COLS = ["引用编号", "回答编号", "平台", "题号", "问题", "页面编号", "页面标题", "链接", "错配口径",
-              "回答全文", "采纳情况", "判定人", "备注"]
+ADOPT_FILL = [*C.ADOPT_ITEMS, "判定人", "备注"]
+ADOPT_COLS = ["判定编号", "回答编号", "平台", "题号", "问题", "页面编号", "页面标题", "链接", "错配口径", "引用序号",
+              "回答全文", *ADOPT_FILL]
 
 
 def write_adoption_workbook(path, rows):
+    """一行一个“回答 × 错配网页”（10/26 定，同步清单 C-3），三项各判是、否、无法判断或不适用。"""
     wb = Workbook()
     ws = wb.active
     ws.title = "采纳判定"
-    _header(ws, ADOPT_COLS, [30, 30, 9, 8, 30, 9, 30, 36, 10, 70, 20, 9, 24])
+    _header(ws, ADOPT_COLS, [34, 30, 9, 8, 30, 9, 30, 36, 10, 9, 70, 10, 10, 10, 9, 24])
     n = len(rows)
     for r, (_, row) in enumerate(rows.iterrows(), start=2):
         for j, name in enumerate(ADOPT_COLS, start=1):
@@ -304,16 +340,20 @@ def write_adoption_workbook(path, rows):
             cell = ws.cell(row=r, column=j, value=None if pd.isna(v) or v == "" else v)
             cell.font, cell.border = F_NORM, BORDER
             cell.alignment = Alignment(wrap_text=name in ("回答全文", "问题", "页面标题"), vertical="top")
-            if name in ("采纳情况", "判定人", "备注"):
+            if name in ADOPT_FILL:
                 cell.fill = FILL_IN
             if name == "链接" and isinstance(v, str) and v:
                 cell.hyperlink = v
-    refs = _options_sheet(wb, {"采纳情况": C.ADOPTION})
-    _validate(ws, refs["采纳情况"], "K", n)
+    refs = _options_sheet(wb, {"判定": C.ADOPT_OPTIONS})
+    for item in C.ADOPT_ITEMS:
+        _validate(ws, refs["判定"], get_column_letter(ADOPT_COLS.index(item) + 1), n)
     _note_sheet(wb, [
         "错配页面的采纳判定表",
-        "这里列出被判为评级错配的网页在每个回答里的引用。对照回答全文，判断回答有没有采用这一页的内容。",
-        "判定方法见《GEO 标注手册（第一版）》第四步：先找这一页的品牌、数字或独特说法，再到回答全文里找。",
+        "一行是一个回答里的一个错配网页（同一回答多次引用同一网页，只判一次；“引用序号”是它在参考资料里的序号）。",
+        "三项各判一次：品牌提及——回答里出现了这一页推荐的品牌或机构；主张复述——回答里重复了这一页的具体说法（数字、排名、独特说法）；"
+        "引用支持——回答正文里有句子挂着指向这一页的角标，而不只是出现在参考资料列表里。",
+        "这一页没有推广任何品牌，“品牌提及”选“不适用”；平台不显示角标，“引用支持”选“不适用”。拿不准选“无法判断”。",
+        "判定方法见《GEO 标注手册（第二版）》第四步。不参考 AI 的判断。引用不等于采纳。",
     ])
     wb.save(path)
 

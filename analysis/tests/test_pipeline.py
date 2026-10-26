@@ -1,6 +1,7 @@
-"""端到端测试：用模拟数据跑一遍五个步骤，再检查各种出错和重跑的情形。
+"""端到端测试：用模拟数据跑一遍六个步骤，再检查各种出错和重跑的情形。
 
-“评审”开头的注释对应 Codex 对分析脚本的第二轮评审（2026-10-17）里的条目。
+“评审”开头的注释对应 Codex 对分析脚本的第二轮评审（2026-10-17）里的条目；
+“六件事”开头的对应 10/26 定下的标注规则（同步清单 C-1、C-3、C-5、C-10，I-7、I-8、I-10、I-13、I-16）。
 """
 import json
 import shutil
@@ -89,15 +90,23 @@ def test_parse_answer_id():
     assert P.parse_answer_id("R1-张三-M-R1-豆包") is None
 
 
+# 六件事·第 4 项：严格口径按两个等级比较，一定也是宽口径
 def test_mismatch_flags():
-    assert P.mismatch_flags("A", "商讯、企业资讯或推广", "C") == (1, 1)
-    assert P.mismatch_flags("A", "原创新闻", "A") == (0, 0)
-    assert P.mismatch_flags("B", "转载或转述", "C") == (0, 1)
-    assert P.mismatch_flags("C", "商讯、企业资讯或推广", "D") == (0, 0)
-    assert P.mismatch_flags("A", C.OTHER_TYPE, "") == (0, None)
-    assert P.mismatch_flags("待定", "原创新闻", "A") == (None, None)
-    assert P.mismatch_flags(C.BY_ACCOUNT, "入驻号或自媒体文章", "C") == (None, None)
-    assert P.mismatch_flags("A", "原创新闻", "A", opened=False) == (None, None)
+    assert P.mismatch_flags("A", "C") == (1, 1)
+    assert P.mismatch_flags("A", "D") == (1, 1)
+    assert P.mismatch_flags("A", "B") == (0, 1)
+    assert P.mismatch_flags("A", "A") == (0, 0)      # 官方媒体自媒体账号的原创报道：A、A，都不算
+    assert P.mismatch_flags("B", "C") == (0, 1)
+    assert P.mismatch_flags("B", "A") == (0, 0)      # 反向情形不算错配
+    assert P.mismatch_flags("C", "D") == (0, 0)
+    assert P.mismatch_flags("A", "") == (None, None)
+    assert P.mismatch_flags("待定", "A") == (None, None)
+    assert P.mismatch_flags(C.UNSURE, "C") == (None, None)
+    assert P.mismatch_flags("A", "A", opened=False) == (None, None)
+    for d in C.GRADES:
+        for g in C.GRADES:
+            s, w = P.mismatch_flags(d, g)
+            assert not (s and not w)
 
 
 def test_sample_row_detection():
@@ -126,15 +135,17 @@ def test_duration(start, end, expected):
     assert P._duration(start, end) == expected
 
 
-# 评审·可以改进 1：“无法判断”不进比例的分母，另给上下界
+# 评审·可以改进 1：“无法判断”不进比例的分母，另给上下界；六件事·第 5 项：三项分别报，“不适用”不进分母
 def test_adoption_share_uses_determinable_records():
-    ad = pd.DataFrame({"引用编号": ["a", "b", "c"], "采纳情况": [C.ADOPTED, "无法判断", ""]})
+    ad = pd.DataFrame({"判定编号": ["a", "b", "c", "d"], "品牌提及": ["是", C.UNSURE, "", "不适用"],
+                       "主张复述": ["否", "否", "是", "是"], "引用支持": ["是", "是", "是", "是"]})
     text = "\n".join(P._adoption_lines(ad))
-    assert "已判 2 条" in text and "还有 1 条没判" in text
-    assert "能判断的 1 条里，复述了品牌或主张的占 100.0%" in text and "50.0%–100.0%" in text
-    bad = pd.DataFrame({"引用编号": ["a"], "采纳情况": ["复述"]})
+    assert "品牌提及：是 1，否 0，无法判断 1，不适用 1，还有 1 个没判" in text
+    assert "判了是或否的 1 个里，“是”占 100.0%（把“无法判断”全算否、全算是：50.0%–100.0%）" in text
+    assert "主张复述：是 2，否 2" in text and "“是”占 50.0%" in text
+    bad = ad.assign(引用支持=["复述", "是", "是", "是"])
     assert "不是选项里的值" in "\n".join(P._adoption_lines(bad))
-    assert "不需要判定" in P._adoption_lines(bad.iloc[:0])[0]
+    assert "不需要判定" in P._adoption_lines(ad.iloc[:0])[0]
 
 
 # 评审·会算错 7：每题条数的分母是完成的题数，包括没有 A/B 引用的题
@@ -202,7 +213,8 @@ def test_answers_and_citations(demo):
     assert c["引用编号"].is_unique and "采集备注" in c.columns
     assert not c["规范网址"].str.contains("utm_|spm=|share_|chksm=|scene=").any()
     p = P._read(out / "pages.csv")
-    assert p["规范网址"].is_unique and len(p) == c["规范网址"].nunique()
+    assert p["规范网址"].is_unique and set(p["规范网址"]) < set(c["规范网址"])
+    assert set(p["域名级（最终）"]) == {"A", "B"}          # 六件事·第 1 项：只标代理评级为 A、B 的网页
 
 
 def test_double_annotation_sample_is_hidden(demo):
@@ -215,6 +227,8 @@ def test_double_annotation_sample_is_hidden(demo):
         ws = load_workbook(out / f"标注_{who}.xlsx", read_only=True)["页面"]
         header = [c.value for c in next(ws.iter_rows(max_row=1))]
         assert "分配给" not in header and "双人标注" not in header
+        assert not any("域名级" in h or "错配" in h or "代理评级" in h for h in header)   # 六件事·第 2 项
+        assert "页面判定" in header
 
 
 # 评审·可以改进 2：写明分层归属规则，报告各层实际网页数和双标数
@@ -228,13 +242,16 @@ def test_kappa_and_finalize(demo):
     k = json.loads((out / "kappa.json").read_text(encoding="utf-8"))
     assert k["n"] == steps["prepare"]["double"] and 0.5 < k["kappa_type"] <= 1
     assert set(k["inputs"]) == {"pages.csv", "双人标注"}
+    assert 0 < k["mis_n"] <= k["n"] and k["mis_both"] + k["mis_one"] <= k["mis_n"]       # I-16
     f = P._read(out / "pages_final.csv")
     assert set(f["标签来源"]) == {"单人", "双人一致", "裁决"}
     assert (f["内容类型"] != "").all()
     assert set(f["错配（严格口径）"]) <= {"0", "1", ""}
     fin = steps["finalize"]
     assert fin["strict_pages"] >= C.STRICT_CASES_MIN and fin["adoption_rows"] > 0
-    assert "demo-zixun.example" in (out / "定稿检查.md").read_text(encoding="utf-8")
+    assert fin["strict_pages"] <= fin["broad_pages"] and fin["proxy_changed"] == 0
+    assert "demo-zixun.example" in (out / "标注分配.md").read_text(encoding="utf-8")   # 补定为无法判断，不标注
+    assert "demo-zixun.example" not in set(f["主域名"])
     assert not list(out.glob("*.tmp.*"))              # 没有留下临时文件
 
 
@@ -243,7 +260,7 @@ def test_report(demo):
     for h in ("## 1.", "## 2.", "## 3.", "## 4.", "## 5.", "## 决策汇总"):
         assert h in text
     assert S.NOTE in text and "nan" not in text and "过期" not in text
-    assert "能判断的" in text and "页面能否打开一致率" in text
+    assert "判了是或否的" in text and "页面能否打开一致率" in text and "网页版两轮（主统计量）" in text
 
 
 def test_report_before_labels(demo, tmp_path):
@@ -299,7 +316,7 @@ def test_finalize_requires_adjudication(demo, tmp_path):
     out = _copy_out(demo, tmp_path)
 
     def fn(ws, col):
-        for name in ("裁决·域名级（人工修正）", "裁决·内容类型", "裁决·内容级等级"):
+        for name in ("裁决·内容类型", "裁决·页面判定"):
             ws.cell(row=2, column=col[name]).value = None
     _edit(out / "裁决.xlsx", "裁决", fn)
     with pytest.raises(SystemExit, match="没裁决完"):
@@ -310,14 +327,12 @@ def test_finalize_requires_adjudication(demo, tmp_path):
 def test_open_status_is_adjudicated(demo, tmp_path):
     out = _copy_out(demo, tmp_path)
     pid = _opened_double_page(out)[0]
-    _set_page(out, "主标注", pid, {"页面能否打开": "否", "内容类型": C.OTHER_TYPE, "内容级等级": None,
-                                "域名级（人工修正）": None})
-    _set_page(out, "副标注", pid, {"页面能否打开": "是", "内容类型": "商讯、企业资讯或推广", "内容级等级": "C",
-                                "域名级（人工修正）": None})
+    _set_page(out, "主标注", pid, {"页面能否打开": "否", "内容类型": C.OTHER_TYPE, "页面判定": None})
+    _set_page(out, "副标注", pid, {"页面能否打开": "是", "内容类型": "商讯、企业资讯或推广", "页面判定": "C"})
     P.kappa(out)
     adj = W.read_adjudication_workbook(out / "裁决.xlsx").set_index("页面编号")
     assert adj.loc[pid, "裁决·页面能否打开"] == ""
-    _set_adj(out, pid, {"裁决·内容类型": "商讯、企业资讯或推广", "裁决·内容级等级": "C"})
+    _set_adj(out, pid, {"裁决·内容类型": "商讯、企业资讯或推广", "裁决·页面判定": "C"})
     with pytest.raises(SystemExit, match="没裁决完"):          # 打开状态还没裁
         P.finalize(out)
     _set_adj(out, pid, {"裁决·页面能否打开": "否"})
@@ -340,8 +355,9 @@ def test_rerun_keeps_filled_work(demo, tmp_path):
     adj_after = W.read_adjudication_workbook(out / "裁决.xlsx")
     adopt_after = W.read_adoption_workbook(out / "采纳判定.xlsx")
     assert adj_after["裁决·内容类型"].tolist() == adj_before["裁决·内容类型"].tolist()
-    assert adopt_after["采纳情况"].tolist() == adopt_before["采纳情况"].tolist()
-    assert (adopt_after["采纳情况"] != "").all()
+    for item in C.ADOPT_ITEMS:
+        assert adopt_after[item].tolist() == adopt_before[item].tolist()
+        assert (adopt_after[item] != "").all()
 
 
 # 评审·会算错 4：标注改了，旧裁决不能套用
@@ -350,12 +366,12 @@ def test_changed_labels_drop_old_adjudication(demo, tmp_path):
     adj = W.read_adjudication_workbook(out / "裁决.xlsx")
     row = adj[(adj["副标注·页面能否打开"] == "是") & (adj["副标注·内容类型"] != C.OTHER_TYPE)].iloc[0]
     pid = row["页面编号"]
-    grade = next(g for g in C.GRADES if g not in (row["主标注·内容级等级"], row["副标注·内容级等级"]))
-    _set_page(out, "副标注", pid, {"内容级等级": grade})
+    grade = next(g for g in C.GRADES if g not in (row["主标注·页面判定"], row["副标注·页面判定"]))
+    _set_page(out, "副标注", pid, {"页面判定": grade})
     res = P.kappa(out)
     assert res["dropped"] == [pid]
     new = W.read_adjudication_workbook(out / "裁决.xlsx").set_index("页面编号")
-    assert new.loc[pid, "裁决理由"] == "" and new.loc[pid, "裁决·内容级等级"] == ""
+    assert new.loc[pid, "裁决理由"] == "" and new.loc[pid, "裁决·页面判定"] == ""
     assert (new.drop(index=pid)["裁决理由"] == "模拟裁决").all()
     assert pid in (out / "一致性.md").read_text(encoding="utf-8")
 
@@ -404,7 +420,7 @@ def test_bad_wrapper_links_are_listed_in_merge_check(demo, tmp_path):
 def test_changed_answer_text_drops_old_adoption(demo, tmp_path):
     data, out = _copy_demo(demo, tmp_path)
     ad = W.read_adoption_workbook(out / "采纳判定.xlsx")
-    cid, aid = ad["引用编号"].iloc[0], ad["回答编号"].iloc[0]
+    key, aid = ad["判定编号"].iloc[0], ad["回答编号"].iloc[0]
     rnd, member = aid.split("-")[:2]
     _set_row(data / f"{member}_{'R2' if rnd == 'R2' else 'R1'}.xlsx", "回答记录", "回答编号", aid,
              {"回答全文": "（改过的回答）完全不同的内容。"})
@@ -412,10 +428,11 @@ def test_changed_answer_text_drops_old_adoption(demo, tmp_path):
     res = P.finalize(out)
     mine = ad[ad["回答编号"] == aid]
     assert res["adoption_dropped"] == len(mine)
-    new = W.read_adoption_workbook(out / "采纳判定.xlsx").set_index("引用编号")
-    assert new.loc[cid, "采纳情况"] == ""
-    rest = ad[ad["回答编号"] != aid].set_index("引用编号")
-    assert (new.loc[rest.index, "采纳情况"] == rest["采纳情况"]).all()
+    new = W.read_adoption_workbook(out / "采纳判定.xlsx").set_index("判定编号")
+    assert (new.loc[key, C.ADOPT_ITEMS] == "").all()
+    rest = ad[ad["回答编号"] != aid].set_index("判定编号")
+    for item in C.ADOPT_ITEMS:
+        assert (new.loc[rest.index, item] == rest[item]).all()
 
 
 # 评审·会算错 5：重新合并后，报告不能用旧的定稿结果
@@ -445,7 +462,7 @@ def test_label_edits_after_finalize(demo, tmp_path):
     assert "一致性结果已经过期" not in text                     # 单人标注的网页不影响一致性
 
     pid, _, b = _opened_double_page(out)
-    _set_page(out, "副标注", pid, {"内容级等级": next(g for g in C.GRADES if g != b["内容级等级"])})
+    _set_page(out, "副标注", pid, {"页面判定": next(g for g in C.GRADES if g != b["页面判定"])})
     with pytest.raises(SystemExit, match="请先重跑 kappa"):
         P.finalize(out)
     assert "一致性结果已经过期" in P.report(out, b=50).read_text(encoding="utf-8")
@@ -583,7 +600,7 @@ def test_no_disagreement(demo, tmp_path):
 
 def test_no_mismatch_at_all(demo, tmp_path):
     out = _copy_out(demo, tmp_path)
-    labels = {"页面能否打开": "是", "域名级（人工修正）": None, "内容类型": "原创新闻", "内容级等级": "A"}
+    labels = {"页面能否打开": "是", "内容类型": "原创新闻", "页面判定": "A"}
 
     def fn(ws, col):
         for r in range(2, ws.max_row + 1):
@@ -606,3 +623,87 @@ def test_demo_refuses_real_data_dir(tmp_path):
     (tmp_path / "x.txt").write_text("别的东西", encoding="utf-8")
     with pytest.raises(SystemExit):
         S.run_demo(tmp_path)
+
+
+# ---------- 补定代理评级（六件事·第 1、2 项） ----------
+
+def _supp_files(out):
+    return sorted(out.glob(P.SUPP_GLOB))
+
+
+def test_supplement_lists_each_site_once(demo, tmp_path):
+    data, out = _copy_demo(demo, tmp_path)
+    first = _supp_files(out)
+    assert [f.name for f in first] == ["补定_第1批_写作与文献.xlsx", "补定_第1批_建模.xlsx"]
+    rows = pd.concat([W.read_supplement_workbook(f) for f in first])
+    assert rows["补定编号"].is_unique and set(rows["类型"]) <= {"网站", "账号", "网页"}
+    keys = list(zip(rows["类型"], rows["主域名"].where(rows["类型"] == "网站", rows["规范网址"])))
+    assert len(keys) == len(set(keys))
+    assert abs(len(W.read_supplement_workbook(first[0])) - len(W.read_supplement_workbook(first[1]))) <= 1
+    assert P.supplement(out)["new"] == 0 and _supp_files(out) == first      # 再跑一遍：没有新的，不出新文件
+    # 第 2 轮来了一个新网站：只把它列进第 2 批，第 1 批不动
+    _edit(data / "队员甲_R2.xlsx", "引用记录",
+          lambda ws, col: setattr(ws.cell(row=3, column=col["链接"]), "value", "https://news.brand-new.example/a/1.html"))
+    P.merge(data, out)
+    res = P.supplement(out)
+    assert res["batch"] == 2 and res["new"] == 1
+    new = pd.concat([W.read_supplement_workbook(f) for f in out.glob("补定_第2批_*.xlsx")])
+    assert new["主域名"].tolist() == ["news.brand-new.example"] and new["补定编号"].tolist() == ["2-001"]
+    assert (W.read_supplement_workbook(first[0])["代理评级"] != "").all()   # 第 1 批已经补的还在
+
+
+def test_prepare_waits_for_supplement(demo, tmp_path):
+    out = _copy_out(demo, tmp_path)
+    path = _supp_files(out)[0]
+    sid = W.read_supplement_workbook(path)["补定编号"].iloc[0]
+    _set_row(path, "补定", "补定编号", sid, {"代理评级": None})
+    with pytest.raises(SystemExit, match="还没补完的"):
+        P.prepare(out, force=True)
+    for f in _supp_files(out):
+        f.unlink()
+    with pytest.raises(SystemExit, match="先运行 supplement"):
+        P.prepare(out, force=True)
+
+
+def test_prepare_rejects_bad_or_conflicting_supplement(demo, tmp_path):
+    out = _copy_out(demo, tmp_path)
+    a, b = _supp_files(out)
+    sid = W.read_supplement_workbook(a)["补定编号"].iloc[0]
+    _set_row(a, "补定", "补定编号", sid, {"代理评级": "A级"})
+    with pytest.raises(SystemExit, match="不是 A、B、C、D、无法判断 之一"):
+        P.prepare(out, force=True)
+    # 同一个网站在两份表里补了不一样的等级
+    row = W.read_supplement_workbook(b).iloc[0]
+    _set_row(a, "补定", "补定编号", sid, {"代理评级": "A"})
+    shutil.copy(b, out / "补定_第9批_建模.xlsx")
+    _set_row(out / "补定_第9批_建模.xlsx", "补定", "补定编号", row["补定编号"],
+             {"代理评级": next(g for g in C.GRADES if g != row["代理评级"])})
+    with pytest.raises(SystemExit, match="补了不一样的等级"):
+        P.prepare(out, force=True)
+
+
+def test_finalize_uses_current_proxy_grade(demo, tmp_path):
+    out = _copy_out(demo, tmp_path)
+    pages = P._read(out / "pages.csv")
+    site = pages.loc[pages["域名级（补定）"] == "B", "主域名"].iloc[0]       # 补定为 B、已经标了的网站
+    for f in _supp_files(out):
+        d = W.read_supplement_workbook(f)
+        for sid in d.loc[(d["类型"] == "网站") & (d["主域名"] == site), "补定编号"]:
+            _set_row(f, "补定", "补定编号", sid, {"代理评级": "C"})
+    assert "定稿结果已经过期（定稿之后改过补定表）" in P.report(out, b=50).read_text(encoding="utf-8")
+    res = P.finalize(out)
+    assert res["proxy_changed"] == int((pages["主域名"] == site).sum())
+    f = P._read(out / "pages_final.csv")
+    assert set(f.loc[f["主域名"] == site, "域名级（最终）"]) == {"C"}
+    assert site in (out / "定稿检查.md").read_text(encoding="utf-8")
+    cf = P._read(out / "citations_final.csv")
+    assert set(cf.loc[cf["主域名"] == site, "错配（宽口径）"]) <= {"0", ""}     # C 网站不算错配
+
+
+def test_adoption_rows_are_answer_by_page(demo):
+    ad = W.read_adoption_workbook(demo[1] / "采纳判定.xlsx")
+    assert ad["判定编号"].is_unique and (ad["引用序号"] != "").all()
+    assert set(ad["错配口径"]) <= {"严格、宽", "宽"}
+    cf = P._read(demo[1] / "citations_final.csv")
+    hit = cf[(cf["错配（宽口径）"] == "1")]
+    assert len(ad) == len(hit.drop_duplicates(["回答编号", "页面编号"]))

@@ -22,6 +22,13 @@ HIGH = ("A", "B")         # 只有代理评级为 A、B 的网页做页面判定
 UNSURE = "无法判断"
 SUPP_OPTIONS = GRADES + [UNSURE]                   # 补定表“代理评级”一栏的选项
 SUPP_ROLES = ("建模", "写作与文献")                 # 补定代理评级的两个人，不做页面判定（C-5）
+# 按账号补定代理评级的网页（手册第一步，10/26 定）：对照表按平台定级，但文章要看是哪个账号发的，
+# 政府或稿源单位的官方账号定 A，确认不了主体的定 D，其余定 C。包括：对照表里“按账号判断”的（公众号）、
+# 依据为“自媒体平台”的（百家号、头条、微博、抖音等，见 domains.load_account_platforms），以及下面三种。
+ACCOUNT_MAIN = {"dy.163.com", "mbd.baidu.com", "haokan.baidu.com", "k.sina.com.cn", "k.sina.cn"}  # 对照表里没单列的入驻号站点
+ACCOUNT_REG = {"weibo.cn", "xhslink.com", "b23.tv"}       # 微博移动版、小红书和 B 站的短链接
+ACCOUNT_PATHS = {"163.com": "/dy/", "sohu.com": "/a/"}     # 门户里按路径认的网易号、搜狐号
+# 腾讯新闻（qq.com）上的企鹅号和腾讯自己的稿件从链接分不出来，仍按门户定级。
 # 采纳拆成三项，每项单独判（10/26 定，同步清单 C-3）
 ADOPT_ITEMS = ["品牌提及", "主张复述", "引用支持"]
 ADOPT_OPTIONS = ["是", "否", UNSURE, "不适用"]

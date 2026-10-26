@@ -18,7 +18,7 @@ from openpyxl import load_workbook
 from . import config as C
 from . import pipeline as P
 from . import workbooks as W
-from .domains import normalize_url, registered_domain
+from .domains import describe, normalize_url, registered_domain
 
 GRADE = W.GRADE
 
@@ -36,6 +36,12 @@ FAKE = [("www.demo-yiyuan.example", "某医院（虚构）"), ("m.demo-kepu.exam
         ("www.demo-zixun.example", "某资讯站（虚构）")]
 UNFIXED = {"www.demo-zixun.example"}   # 补定时判断不了主体（“无法判断”），用来检验这类网页不进标注
 WX_NAMES = ["健康小课堂（虚构）", "理财早知道（虚构）", "考研情报站（虚构）", "某市卫健委（虚构）", "职场充电站（虚构）"]
+SOHU_ACCOUNTS = 6        # 模拟的搜狐号个数：同一账号的文章合成一行补定
+# 按账号补定的网页：账号的代理评级，和网页的“真实”内容类型、页面判定
+ACCOUNT_GRADES = {"微信": [20, 70, 10], "其他": [12, 78, 10]}      # A、C、D 的权重
+ACCOUNT_TRUTH = {"A": [(("入驻号或自媒体文章", "A"), 70), (("转载或转述", "B"), 20), (("商讯、企业资讯或推广", "C"), 10)],
+                 "C": [(("入驻号或自媒体文章", "C"), 85), (("商讯、企业资讯或推广", "D"), 15)],
+                 "D": [(("入驻号或自媒体文章", "D"), 100)]}
 
 # 推荐题和知识题引用各类网站的权重
 CAT_WEIGHTS = {"K": {"政府": 18, "A": 30, "B": 7, "C": 30, "微信": 8, "待定": 3, "虚构": 4},
@@ -81,16 +87,33 @@ def _page(rng, cat, sites, qid, k):
         biz = "".join(rng.choice("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789") for _ in range(16))
         url = f"https://mp.weixin.qq.com/s?__biz={biz}==&mid={rng.randrange(10**9, 10**10)}&idx=1&sn={rng.getrandbits(64):016x}"
         name = "微信公众号·" + rng.choice(WX_NAMES)
+    elif registered_domain(host) == "sohu.com":       # 搜狐号文章：网址末尾是账号号码
+        url = f"https://www.sohu.com/a/{rng.randrange(10**8, 10**9)}_{121000000 + rng.randrange(SOHU_ACCOUNTS)}"
+    elif registered_domain(host) == "163.com" and rng.random() < 0.5:     # 网易号文章
+        url = f"https://www.163.com/dy/article/{rng.getrandbits(60):015X}.html"
     else:
         url = f"https://{host}/2026/10{rng.randrange(1, 21):02d}/c{rng.randrange(10**6, 10**7)}.html"
     return {"url": url, "host": host, "name": name, "cat": cat, "title": f"（模拟）{name}：{qid} 相关文章 {k}"}
 
 
-def _truth(page, seed):
-    """一个网页的“真实”标签。_补定 是补定人应给的代理评级：对照表查不到的网站按网站定，公众号文章按账号逐篇定。"""
+def _account(page, seed, maps):
+    """按账号补定的网页返回账号的代理评级（同一账号的文章一样），其余返回空字符串。"""
+    d = describe(page["url"], maps[0])
+    main, reg, url = d["主域名"], d["注册域名"], d["规范网址"]
+    if P._supp_kind(main, reg, d["域名级（自动）"], url, page["url"], maps) != "账号":
+        return ""
+    key = P._supp_key("账号", main, reg, url)
+    w = ACCOUNT_GRADES["微信" if page["cat"] == "微信" else "其他"]
+    return _rng(seed, "账号", *key).choices(["A", "C", "D"], w)[0]
+
+
+def _truth(page, seed, maps):
+    """一个网页的“真实”标签。_补定 是补定人应给的代理评级：对照表查不到的网站按网站定，
+    公众号、自媒体平台和门户入驻号上的文章按账号定。"""
     r = _rng(seed, normalize_url(page["url"]))
     cat = page["cat"]
-    site = ""
+    acct = _account(page, seed, maps)
+    site = acct
     if cat in ("待定", "虚构"):
         site = C.UNSURE if page["host"] in UNFIXED else _rng(seed, page["host"]).choice(
             ["B", "C"] if cat == "待定" else ["C", "D"])
@@ -98,13 +121,11 @@ def _truth(page, seed):
     if r.random() < 0.06:
         t.update({"页面能否打开": "否", "内容类型": C.OTHER_TYPE, GRADE: ""})
         t.update({k: "" for k in SIGNALS})
-        if cat == "微信":
+        if acct:
             t["_补定"] = C.UNSURE          # 打不开，看不出是哪个账号
         return t
-    if cat == "微信":
-        fix = r.choices(["A", "C", "D"], [20, 70, 10])[0]
-        ctype, grade = ("原创新闻", "A") if fix == "A" else ("入驻号或自媒体文章", fix)
-        t["_补定"] = fix
+    if acct:
+        (ctype, grade), = r.choices([x for x, _ in ACCOUNT_TRUTH[acct]], [w for _, w in ACCOUNT_TRUTH[acct]])
     elif cat in ("待定", "虚构"):
         ctype = r.choice(["机构官网内容", "问答、论坛或百科"] if cat == "待定" else ["商讯、企业资讯或推广", "机构官网内容"])
         grade = site if site in C.GRADES else "C"
@@ -141,6 +162,7 @@ def make_member_workbooks(data_dir, seed=C.SEED, template=C.TEMPLATE, domain_map
     _, _, plan, questions = W.read_member_workbook(template)
     qtext = {W._text(r["题号"]): W._text(r["问题"]) for _, r in questions.iterrows()}
     sites = _catalog(domain_map)
+    maps = P._maps(domain_map)
 
     pools, truth = {}, {}
     for qid in sorted(qtext):
@@ -148,7 +170,7 @@ def make_member_workbooks(data_dir, seed=C.SEED, template=C.TEMPLATE, domain_map
         cats = rng.choices(list(cw), list(cw.values()), k=POOL)
         pools[qid] = [_page(rng, c, sites, qid, k) for k, c in enumerate(cats, start=1)]
         for pg in pools[qid]:
-            truth[normalize_url(pg["url"])] = _truth(pg, seed)
+            truth[normalize_url(pg["url"])] = _truth(pg, seed, maps)
     pref = {(q, p): [rng.gammavariate(1.0, 1.0) + 1e-6 for _ in range(POOL)] for q in pools for p in C.PLATFORMS}
 
     plan = plan.copy()
@@ -273,7 +295,9 @@ def fill_supplements(out_dir, truth):
         wb = load_workbook(path)
         ws = wb["补定"]
         for r, link, col in _rows_with(ws, "示例链接1"):
-            grade = truth[normalize_url(link)]["_补定"] or C.UNSURE
+            links = [link] + [ws.cell(row=r, column=col[f"示例链接{i}"]).value for i in (2, 3)]
+            seen = [truth[normalize_url(x)]["_补定"] for x in links if x]
+            grade = next((g for g in seen if g in C.GRADES), C.UNSURE)    # 第一个链接打不开就看下一个
             for name, v in (("网站或账号的主体", "（模拟）某主体"), ("代理评级", grade), ("依据", "模拟补定"),
                             ("补定人", role)):
                 ws.cell(row=r, column=col[name]).value = v

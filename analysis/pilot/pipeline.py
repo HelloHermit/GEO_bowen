@@ -21,6 +21,7 @@ import re
 import unicodedata
 from datetime import datetime, timedelta
 from pathlib import Path
+from urllib.parse import parse_qsl, urlsplit
 
 import numpy as np
 import pandas as pd
@@ -28,7 +29,7 @@ import pandas as pd
 from . import config as C
 from . import metrics as M
 from . import workbooks as W
-from .domains import auto_grade, describe, load_domain_map, wrapper_problem
+from .domains import auto_grade, describe, load_account_platforms, load_domain_map, wrapper_problem
 
 PLATFORM_ALIASES = {"deepseek": "DeepSeek", "深度求索": "DeepSeek", "腾讯元宝": "元宝",
                     "通义千问": "千问", "阿里千问": "千问", "通义": "千问", "qwen": "千问"}
@@ -454,22 +455,61 @@ SUPP_KIND_ORDER = {"网站": 0, "账号": 1, "网页": 2}
 PROXY = "域名级（最终）"          # 网站代理评级（最终）：先查对照表，查不到的用补定表
 
 
-def _supp_kind(main, auto, link):
-    """对照表查不到等级时按什么补定：网站（一行一个主域名）、账号（公众号文章，一行一个网页）、
-    网页（原站参数有问题的包装链接，一行一个网页）。查得到的返回空字符串；链接解析不出网站的返回 None。"""
-    if auto in C.GRADES:
-        return ""
+def _maps(domain_map):
+    """对照表 {主域名: 等级}，和依据为“自媒体平台”的主域名。"""
+    return load_domain_map(domain_map), load_account_platforms(domain_map)
+
+
+def _is_account(main, reg, auto, url, maps):
+    """公众号、自媒体平台和门户入驻号上的文章：代理评级按账号主体补定（手册第一步）。"""
+    dmap, accts = maps
+    if auto == C.BY_ACCOUNT or main in C.ACCOUNT_MAIN or reg in C.ACCOUNT_REG:
+        return True
+    if (main if main in dmap else reg) in accts:        # 和 auto_grade 一样，先按主域名、再按注册域名查
+        return True
+    prefix = C.ACCOUNT_PATHS.get(reg)
+    return bool(prefix) and urlsplit(url).path.startswith(prefix)
+
+
+def _supp_kind(main, reg, auto, url, link, maps):
+    """要不要补定、按什么补定。返回空字符串（对照表能定，不用补）、None（链接解析不出网站，不补定也不标注），
+    或补定的类型：账号（见 _is_account）、网页（原站参数有问题的包装链接）、网站（对照表查不到的网站）。"""
     if not main:
         return None
-    if auto == C.BY_ACCOUNT:
+    if _is_account(main, reg, auto, url, maps):
         return "账号"
+    if auto in C.GRADES:
+        return ""
     if wrapper_problem(link):
         return "网页"
     return "网站"
 
 
-def _supp_key(kind, main, url):
-    return (kind, main if kind == "网站" else url)
+def _account_key(main, reg, url):
+    """账号补定的键。链接里带账号编号的按账号合成一行：公众号的 __biz、搜狐号文章网址末尾的账号号码、
+    微博网址里的用户号码；其余平台的链接里没有账号，一篇一行。"""
+    parts = urlsplit(url)
+    if main == "mp.weixin.qq.com":
+        biz = [v for k, v in parse_qsl(parts.query, keep_blank_values=True) if k == "__biz" and v]
+        if biz:
+            return f"公众号·{biz[0]}"
+    if reg == "sohu.com":
+        m = re.match(r"/a/\d+_(\d+)/?$", parts.path)
+        if m:
+            return f"搜狐号·{m.group(1)}"
+    if main == "weibo.com":
+        m = re.match(r"/(?:u/)?(\d{5,})(?:/[0-9A-Za-z]+)?/?$", parts.path)
+        if m:
+            return f"微博·{m.group(1)}"
+    return url
+
+
+def _supp_key(kind, main, reg, url):
+    if kind == "网站":
+        return (kind, main)
+    if kind == "账号":
+        return (kind, _account_key(main, reg, url))
+    return (kind, url)
 
 
 def _batch_of(path):
@@ -479,7 +519,7 @@ def _batch_of(path):
 
 def _load_supplements(out_dir):
     """读所有补定表，返回 dict：grades {(类型, 键): A–D 或“无法判断”}、problems、pending（还没补的行）、
-    listed（列过的键）、fp（指纹）。键：网站按主域名，账号和网页按规范网址。"""
+    listed（列过的键）、fp（指纹）。键见 _supp_key：网站按主域名，账号按 _account_key，网页按规范网址。"""
     files = sorted(Path(out_dir).glob(SUPP_GLOB), key=lambda f: (_batch_of(f), f.name))
     empty = {"grades": {}, "problems": {}, "pending": [], "listed": set(), "fp": ""}
     if not files:
@@ -492,7 +532,7 @@ def _load_supplements(out_dir):
     d = pd.concat(parts, ignore_index=True)
     if d.empty:
         return empty
-    d["键"] = np.where(d["类型"] == "网站", d["主域名"], d["规范网址"])
+    d["键"] = d["补定键"]
     problems = {}
     filled = d[d["代理评级"] != ""]
     bad = filled[~filled["代理评级"].isin(C.SUPP_OPTIONS)]
@@ -512,16 +552,16 @@ def _load_supplements(out_dir):
             "listed": set(zip(d["类型"], d["键"])), "fp": _sha_frame(d[["类型", "键", "代理评级"]])}
 
 
-def _proxy_table(df, dmap, grades):
+def _proxy_table(df, maps, grades):
     """给每行（引用或网页）算网站代理评级：对照表能定的用对照表，查不到的用补定表。
     返回四列：域名级（自动）、补定类型（None 表示链接解析不出网站）、域名级（补定）、域名级（最终）。
     最终为空，表示还没补定。"""
     rows = []
     for main, reg, link, url in zip(df["主域名"], df["注册域名"], df["链接"], df["规范网址"]):
-        a = auto_grade(main, reg, dmap)
-        k = _supp_kind(main, a, link)
-        s = grades.get(_supp_key(k, main, url), "") if k else ""
-        rows.append((a, k, s, a if a in C.GRADES else s))
+        a = auto_grade(main, reg, maps[0])
+        k = _supp_kind(main, reg, a, url, link, maps)
+        s = grades.get(_supp_key(k, main, reg, url), "") if k else ""
+        rows.append((a, k, s, s if k else (a if k == "" else "")))
     return pd.DataFrame(rows, index=df.index, columns=["域名级（自动）", "补定类型", "域名级（补定）", PROXY])
 
 
@@ -538,17 +578,18 @@ def supplement(out_dir=C.OUT_DIR, domain_map=C.DOMAIN_MAP):
     cites = _read(out_dir / "citations.csv")
     cites = cites[cites["规范网址"] != ""].copy()
     supp = _load_supplements(out_dir)
-    cites = cites.drop(columns=["域名级（自动）"]).join(_proxy_table(cites, load_domain_map(domain_map), supp["grades"]))
+    cites = cites.drop(columns=["域名级（自动）"]).join(_proxy_table(cites, _maps(domain_map), supp["grades"]))
     unparsed = int(cites["补定类型"].isna().sum())
     need = cites[cites["补定类型"].notna() & (cites["补定类型"] != "")].copy()
-    need["键"] = [_supp_key(k, m, u)[1] for k, m, u in zip(need["补定类型"], need["主域名"], need["规范网址"])]
+    need["键"] = [_supp_key(k, m, g, u)[1]
+                 for k, m, g, u in zip(need["补定类型"], need["主域名"], need["注册域名"], need["规范网址"])]
     rows = []
     for (kind, key), g in need.groupby(["补定类型", "键"], sort=False):
         if (kind, key) in supp["listed"]:
             continue
-        links = list(dict.fromkeys(g["链接"])) if kind == "网站" else [g["链接"].iloc[0]]
+        links = list(dict.fromkeys(g["链接"]))
         rows.append({"类型": kind, "主域名": g["主域名"].iloc[0], "注册域名": g["注册域名"].iloc[0],
-                     "规范网址": "" if kind == "网站" else key, "显示来源名": _first_nonempty(g["显示来源名"]),
+                     "补定键": key, "显示来源名": _first_nonempty(g["显示来源名"]),
                      "示例标题": _first_nonempty(g["标题"]), "示例链接1": links[0],
                      "示例链接2": links[1] if len(links) > 1 else "", "示例链接3": links[2] if len(links) > 2 else "",
                      "被引次数": len(g)})
@@ -558,7 +599,7 @@ def supplement(out_dir=C.OUT_DIR, domain_map=C.DOMAIN_MAP):
     if rows:
         df = pd.DataFrame(rows)
         df["_o"] = df["类型"].map(SUPP_KIND_ORDER)
-        df = (df.sort_values(["被引次数", "_o", "主域名", "规范网址"], ascending=[False, True, True, True], kind="mergesort")
+        df = (df.sort_values(["被引次数", "_o", "主域名", "补定键"], ascending=[False, True, True, True], kind="mergesort")
               .drop(columns="_o").reset_index(drop=True))
         df["补定编号"] = [f"{batch}-{i:03d}" for i in range(1, len(df) + 1)]
         role_of = np.array([C.SUPP_ROLES[i % 2] for i in range(len(df))])
@@ -570,9 +611,11 @@ def supplement(out_dir=C.OUT_DIR, domain_map=C.DOMAIN_MAP):
                     lambda sub, role: lambda path: W.write_supplement_workbook(path, sub, role, batch))(sub, role)
     n_pages = cites["规范网址"].nunique()
     n_need = need["规范网址"].nunique()
+    kinds = need.drop_duplicates(["补定类型", "键"])["补定类型"].value_counts()
     L = [f"# 代理评级补定（{_now()}）", "",
-         f"- 被引网页 {n_pages} 个，其中对照表查不到等级、要补定的 {n_need} 个网页"
-         f"（{need.drop_duplicates(['补定类型', '键']).shape[0]} 个网站或网页）。"]
+         f"- 被引网页 {n_pages} 个，其中 {n_need} 个要补定，合成 {int(kinds.sum())} 行：" + "、".join(
+             f"{k} {kinds.get(k, 0)} 行" for k in SUPP_KIND_ORDER)
+         + "（网站一个一行；公众号、搜狐号、微博同一账号一行；其余账号文章和网页一篇一行）。"]
     if rows:
         L.append(f"- 这次新列第 {batch} 批 {len(rows)} 行：" + "，".join(f"{r} {n} 行" for r, n in by_role.items())
                  + f"，文件为 {'、'.join(items)}。")
@@ -660,10 +703,11 @@ def prepare(out_dir=C.OUT_DIR, seed=C.SEED, share=C.DOUBLE_SHARE, force=False, d
                       被引次数=("引用编号", "size")).reset_index()
     else:
         pages = pd.DataFrame(columns=base)
-    pages = pages.join(_proxy_table(pages, load_domain_map(domain_map), supp["grades"]))
+    pages = pages.join(_proxy_table(pages, _maps(domain_map), supp["grades"]))
     missing = pages[pages["补定类型"].notna() & (pages[PROXY] == "")]
     if len(missing):
-        keys = {_supp_key(k, m, u) for k, m, u in zip(missing["补定类型"], missing["主域名"], missing["规范网址"])}
+        keys = {_supp_key(k, m, g, u)
+                for k, m, g, u in zip(missing["补定类型"], missing["主域名"], missing["注册域名"], missing["规范网址"])}
         unlisted = [k for k in keys if k not in supp["listed"]]
         msg = [f"有 {len(missing)} 个网页的网站代理评级还没定下来（{len(keys)} 个网站或网页），不能生成标注工作簿。"]
         if unlisted:
@@ -1076,7 +1120,7 @@ def finalize(out_dir=C.OUT_DIR, domain_map=C.DOMAIN_MAP):
     adj_path = out_dir / "裁决.xlsx"
     adj = W.read_adjudication_workbook(adj_path) if adj_path.exists() else pd.DataFrame(columns=W.ADJ_COLS)
     adj = adj[adj["页面编号"] != ""].drop_duplicates("页面编号").set_index("页面编号")
-    dmap = load_domain_map(domain_map)
+    maps = _maps(domain_map)
 
     out, unresolved, invalid = [], [], {}
     for _, p in pages.iterrows():
@@ -1109,7 +1153,7 @@ def finalize(out_dir=C.OUT_DIR, domain_map=C.DOMAIN_MAP):
     labels = pd.DataFrame(out, columns=["页面编号", *LABELS, "标签来源", *OTHER])
     before = pages.set_index("页面编号")[PROXY]
     final = pages.drop(columns=["域名级（自动）", "域名级（补定）", PROXY]).merge(labels, on="页面编号")
-    final = final.join(_proxy_table(final, dmap, supp["grades"]).drop(columns="补定类型"))
+    final = final.join(_proxy_table(final, maps, supp["grades"]).drop(columns="补定类型"))
     changed = final[final[PROXY] != final["页面编号"].map(before)]
     opened = [_opened(o, t, g) for o, t, g in zip(final["页面能否打开"], final["内容类型"], final[GRADE])]
     flags = [mismatch_flags(d, g, o) for d, g, o in zip(final[PROXY], final[GRADE], opened)]
@@ -1117,7 +1161,7 @@ def finalize(out_dir=C.OUT_DIR, domain_map=C.DOMAIN_MAP):
     final["错配（宽口径）"] = pd.array([f[1] for f in flags], dtype="Int64")
 
     cites = _read(out_dir / "citations.csv")
-    cpx = _proxy_table(cites, dmap, supp["grades"])
+    cpx = _proxy_table(cites, maps, supp["grades"])
     cites = cites.drop(columns=["域名级（自动）"]).join(cpx.drop(columns="补定类型"))
     keep = ["规范网址", "页面编号", "页面能否打开", "内容类型", GRADE, *C.SIGNALS, "错配（严格口径）", "错配（宽口径）"]
     cf = cites.merge(final[keep], on="规范网址", how="left")

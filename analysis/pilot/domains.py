@@ -177,6 +177,13 @@ def load_domain_map(path):
     return {r[0].strip().lower(): r[2].strip() for r in rows[1:] if r and r[0].strip()}
 
 
+def load_account_platforms(path):
+    """对照表里依据为“自媒体平台”的主域名：这些平台上的文章按账号补定代理评级。"""
+    with open(path, encoding="utf-8-sig", newline="") as f:
+        rows = list(csv.reader(f))
+    return {r[0].strip().lower() for r in rows[1:] if len(r) > 3 and r[0].strip() and r[3].strip().startswith("自媒体平台")}
+
+
 def auto_grade(main, reg, dmap):
     """gov.cn 结尾判 A；否则先按主域名、再按注册域名查对照表；查不到为“待定”。"""
     if not main:

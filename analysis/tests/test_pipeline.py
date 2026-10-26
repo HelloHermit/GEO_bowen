@@ -15,6 +15,7 @@ from analysis.pilot import config as C
 from analysis.pilot import pipeline as P
 from analysis.pilot import simulate as S
 from analysis.pilot import workbooks as W
+from analysis.pilot.domains import describe, normalize_url
 
 
 @pytest.fixture(scope="module")
@@ -637,8 +638,10 @@ def test_supplement_lists_each_site_once(demo, tmp_path):
     assert [f.name for f in first] == ["补定_第1批_写作与文献.xlsx", "补定_第1批_建模.xlsx"]
     rows = pd.concat([W.read_supplement_workbook(f) for f in first])
     assert rows["补定编号"].is_unique and set(rows["类型"]) <= {"网站", "账号", "网页"}
-    keys = list(zip(rows["类型"], rows["主域名"].where(rows["类型"] == "网站", rows["规范网址"])))
+    keys = list(zip(rows["类型"], rows["补定键"]))
     assert len(keys) == len(set(keys))
+    assert (rows.loc[rows["类型"] == "网站", "补定键"] == rows.loc[rows["类型"] == "网站", "主域名"]).all()
+    assert {"网站", "账号"} <= set(rows["类型"])
     assert abs(len(W.read_supplement_workbook(first[0])) - len(W.read_supplement_workbook(first[1]))) <= 1
     assert P.supplement(out)["new"] == 0 and _supp_files(out) == first      # 再跑一遍：没有新的，不出新文件
     # 第 2 轮来了一个新网站：只把它列进第 2 批，第 1 批不动
@@ -650,6 +653,41 @@ def test_supplement_lists_each_site_once(demo, tmp_path):
     new = pd.concat([W.read_supplement_workbook(f) for f in out.glob("补定_第2批_*.xlsx")])
     assert new["主域名"].tolist() == ["news.brand-new.example"] and new["补定编号"].tolist() == ["2-001"]
     assert (W.read_supplement_workbook(first[0])["代理评级"] != "").all()   # 第 1 批已经补的还在
+
+
+def test_account_pages_are_supplemented_by_account():
+    maps = P._maps(C.DOMAIN_MAP)
+    assert {"baijiahao.baidu.com", "toutiao.com", "weibo.com", "douyin.com", "xiaohongshu.com"} <= maps[1]
+
+    def kind_key(link):
+        d = describe(link, maps[0])
+        k = P._supp_kind(d["主域名"], d["注册域名"], d["域名级（自动）"], d["规范网址"], link, maps)
+        return k, (P._supp_key(k, d["主域名"], d["注册域名"], d["规范网址"])[1] if k else None)
+
+    bjh = "https://baijiahao.baidu.com/s?id=1790000000000000001"
+    assert kind_key(bjh) == ("账号", normalize_url(bjh))                       # 对照表里是 C，也要按账号补定
+    assert kind_key("https://mp.weixin.qq.com/s?__biz=MzA5ODk3==&mid=1&idx=1&sn=ab")[1] == "公众号·MzA5ODk3=="
+    assert kind_key("https://www.sohu.com/a/812345678_121106869") == ("账号", "搜狐号·121106869")
+    assert kind_key("https://m.sohu.com/a/812345679_121106869?spm=x")[1] == "搜狐号·121106869"   # 同一搜狐号合成一行
+    assert kind_key("https://www.sohu.com/") == ("", None)                       # 门户自己的页面按门户定级
+    assert kind_key("https://www.163.com/dy/article/JABCDEF0123456.html")[0] == "账号"
+    assert kind_key("https://www.163.com/news/article/JABCDEF0123456.html") == ("", None)
+    assert kind_key("https://weibo.com/1234567890/OaBcDeF12") == ("账号", "微博·1234567890")
+    assert kind_key("https://m.weibo.cn/status/5012345678901234")[0] == "账号"
+    assert kind_key("https://new.qq.com/rain/a/20261020A01ABC00") == ("", None)  # 企鹅号认不出来，按门户定级
+    assert kind_key("https://www.nhc.gov.cn/a.html") == ("", None)
+    assert kind_key("https://news.brand-new.example/a/1.html") == ("网站", "news.brand-new.example")
+    assert kind_key("") == (None, None)
+
+
+def test_demo_account_pages_use_supplement(demo):
+    pages = pd.read_csv(demo[1] / "pages.csv", dtype=str, keep_default_na=False)
+    maps = P._maps(C.DOMAIN_MAP)
+    acct = pages[[P._is_account(m, g, a, u, maps) for m, g, a, u in
+                  zip(pages["主域名"], pages["注册域名"], pages["域名级（自动）"], pages["规范网址"])]]
+    assert len(acct) and (acct[P.PROXY] == acct["域名级（补定）"]).all()        # 账号文章的代理评级来自补定表
+    assert (acct[P.PROXY] == "A").all()          # 只有政府或稿源单位的官方账号（A）进标注
+    assert set(acct["域名级（自动）"]) & {"C"}      # 对照表按平台定 C 的也在里面
 
 
 def test_prepare_waits_for_supplement(demo, tmp_path):

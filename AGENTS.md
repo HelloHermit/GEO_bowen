@@ -13,7 +13,7 @@
 ## 不能混用的概念
 
 - 商业内容、虚假或误导内容、投毒是三回事。真实平台的测量只描述引用风险；投毒只在本地沙盒里模拟。
-- 网站级等级：按网站声誉和网信办《2025 版互联网新闻信息稿源单位名单》查表。页面级等级：按 T/CAPT 026—2026 第 6.3 条，结合内容类型和原始发布主体判定。两者不一致叫"评级错配"，不等于防御失效，也不等于投毒。
+- 网站代理评级（原称网站级等级、域名级等级）：按网站声誉和网信办《2025 版互联网新闻信息稿源单位名单》查表，查不到的网站和自媒体平台上的文章按网站或账号的主体补定。页面判定（原称页面级等级、内容级等级）：按 T/CAPT 026—2026 第 6.3 条，结合内容类型和原始发布主体判定。代理评级为 A 或 B、页面判定更低的叫"评级错配"，不等于防御失效，也不等于投毒。
 - 引用不等于采纳。
 - 指标：错误断言采纳率；正常问题实质正确回答率；拒答率（单独报告）；误拦率（正确且有用的信息被错误拦截的比例，不等于分类器误报率）；引用率只作辅助。
 - 分析单位：比较平台和防御时以"题"为单位，置信区间按题做 bootstrap；评估页面判定时以"页面"为单位。
@@ -65,5 +65,5 @@
 - 博文杯选题方案：https://claude.ai/artifact/AkxwwqE7jHb1zvJea3uCoG
 - GEO 预实验方案：https://claude.ai/artifact/KAjuu7Za9Ww6v6dVas9qLD
 - GEO 项目文献综述与设计修订：https://claude.ai/artifact/LdkCDtVikgsnYsJrR5VVn9
-- GEO 标注手册（第一版）：https://claude.ai/artifact/XKc8vAXoziUXfNK5n8PWaP
+- GEO 标注手册（第二版）：https://claude.ai/artifact/XKc8vAXoziUXfNK5n8PWaP
 - 博文杯申报书第二稿（GEO 项目）：https://claude.ai/artifact/FUmnQSqeHpNdueDndLrBDX

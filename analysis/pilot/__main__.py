@@ -1,6 +1,7 @@
 """命令行入口。在仓库根目录运行：python -m analysis.pilot <步骤>
 
 步骤按顺序是 merge、supplement、prepare、kappa、finalize、report；demo 用模拟数据把六步跑一遍。
+inbox 把项目负责人拖进 data/pilot/inbox/ 的文件放到位，每次跑其他步骤之前先跑它。
 """
 import argparse
 import tempfile
@@ -66,6 +67,7 @@ def main(argv=None):
     common.add_argument("--out-dir", default=str(C.OUT_DIR), help="输出目录（默认 data/pilot/out）")
     ap = argparse.ArgumentParser(prog="python -m analysis.pilot", description="GEO 预实验数据处理")
     sub = ap.add_subparsers(dest="step", required=True)
+    sub.add_parser("inbox", parents=[common], help="把收件箱（data/pilot/inbox）里交回的文件放到位")
     sub.add_parser("merge", parents=[common], help="合并记录表，检查缺漏")
     sub.add_parser("supplement", parents=[common], help="对照表查不到等级的网站列成补定表，两人各补一半")
     p = sub.add_parser("prepare", parents=[common], help="按网页去重，只留代理评级为 A、B 的网页，抽双人标注样本，生成标注工作簿")
@@ -86,6 +88,18 @@ def main(argv=None):
             print(f"[{step}]")
             _show(step, steps[step], out, hint=False)
         print(f"\n模拟数据和输出都在 {work}")
+        return
+    if args.step == "inbox":
+        from .inbox import sort_inbox
+        res = sort_inbox(Path(args.data_dir) / "inbox", args.data_dir, args.out_dir)
+        for name, kind, dest, rep in res["moved"]:
+            print(f"收到{kind}：{name} → {dest}" + ("（替换了旧的一份）" if rep else ""))
+        for name, kind, dest in res["duplicates"]:
+            print(f"重复，已删：{name}")
+        for name, kind, why in res["held"] + res["left"]:
+            print(f"没处理：{name}（{kind}）：{why}")
+        if not any(res.values()):
+            print("收件箱是空的。")
         return
     if args.step == "merge":
         res = P.merge(args.data_dir, args.out_dir)

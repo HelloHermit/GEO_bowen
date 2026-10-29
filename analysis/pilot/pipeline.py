@@ -1466,25 +1466,49 @@ def report(out_dir=C.OUT_DIR, b=C.BOOTSTRAP_B, seed=C.SEED, note=None, domain_ma
         main = det[(det["界面"] == "网页") & det["轮次"].isin(["R1", "R2"])]
         degenerate = False
 
-        def ci(df, col):
+        def ci(df, col, equal=False):
             nonlocal degenerate
-            p, lo, hi_ = M.bootstrap_proportion(df, "题号", col, b=b, seed=seed, strata=["领域", "题型"])
+            p, lo, hi_ = M.bootstrap_proportion(df, "题号", col, b=b, seed=seed, strata=["领域", "题型"], equal=equal)
             text, deg = _ci_text(p, lo, hi_, df.loc[df[col].notna(), "题号"].nunique())
             degenerate |= deg
             return _pct(p), text
+
+        def wilson_cells(df, col):
+            p, lo, hi_ = M.wilson(int((df[col] == 1).sum()), int(df[col].notna().sum()))
+            return _pct(p), ("—" if _nan(lo) else f"{_pct(lo)}–{_pct(hi_)}")
 
         L += ["## 4. 评级错配有多常见", "",
               "错配只在网站代理评级为 A、B 的引用上算：严格口径是代理评级 A、页面判定 C 或 D；宽口径是页面判定低于代理评级。"
               "主统计量只用网页版第 1、2 轮的引用，同一网页每次被引都计入；App 加测和交叉核对单独列出。"
               "比例的 95% 置信区间按题整组重抽样（bootstrap），在“领域 × 题型”各层内分别抽题。"
+              "另给两种算法作对照：按题等权（先算每道题的比例，再对题平均），按独立网址（同一网页只算一次，区间用 Wilson 法）。"
               f"代理评级为 A、B 的引用 {len(high)} 条，其中页面打不开、判不了或不在标注范围内的 {excluded} 条不计入；"
               f"代理评级为 C、D 的 {low} 条不做页面判定。", "",
               "| 范围 | 条数 | 严格口径 | 95% 区间 | 宽口径 | 95% 区间 |", "|---|---|---|---|---|---|"]
-        for name, df in (("网页版两轮（主统计量）", main), ("网页版两轮，题内去重", main.drop_duplicates(["题号", "规范网址"])),
-                         ("App 加测", det[det["界面"] == "App"]), ("交叉核对", det[det["轮次"] == "交叉"])):
+        def row(name, df):
             ps, cs = ci(df, "错配（严格口径）")
             pb, cb = ci(df, "错配（宽口径）")
             L.append(f"| {name} | {len(df)} | {ps} | {cs} | {pb} | {cb} |")
+
+        row("网页版两轮（主统计量）", main)
+        row("网页版两轮，题内去重", main.drop_duplicates(["题号", "规范网址"]))
+        # 同步清单 I-9：按题等权、按独立网址两种对照，都只在主统计量的范围里算
+        ps, cs = ci(main, "错配（严格口径）", equal=True)
+        pb, cb = ci(main, "错配（宽口径）", equal=True)
+        L.append(f"| 网页版两轮，按题等权 | {main['题号'].nunique()} 题 | {ps} | {cs} | {pb} | {cb} |")
+        uniq = main.drop_duplicates("规范网址")
+        (ps, cs), (pb, cb) = wilson_cells(uniq, "错配（严格口径）"), wilson_cells(uniq, "错配（宽口径）")
+        L.append(f"| 网页版两轮，按独立网址 | {len(uniq)} 个网页 | {ps} | {cs} | {pb} | {cb} |")
+        row("App 加测", det[det["界面"] == "App"])
+        row("交叉核对", det[det["轮次"] == "交叉"])
+        undet = high[high["页面编号"].notna() & high["错配（宽口径）"].isna()
+                     & (high["界面"] == "网页") & high["轮次"].isin(["R1", "R2"])]
+        if len(undet) and len(main):
+            n, u = len(main), len(undet)
+            ks, kb = int((main["错配（严格口径）"] == 1).sum()), int((main["错配（宽口径）"] == 1).sum())
+            L += ["", f"- 主统计量范围内，页面打不开或判不了的引用有 {u} 条，没有计入上表。把它们全算作不错配，"
+                  f"严格口径 {_pct(ks / (n + u))}、宽口径 {_pct(kb / (n + u))}；全算作错配，分别是 "
+                  f"{_pct((ks + u) / (n + u))}、{_pct((kb + u) / (n + u))}。"]
         if degenerate:
             L += ["", "“退化”：所有题的取值都一样（或只有一道题），按题重抽样得不到区间，不能据此认为真实比例的上下界就是这个数。"
                   "括号里是按 3/n 法则（n 为题数）粗估的另一端，偏保守。"]

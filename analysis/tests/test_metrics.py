@@ -77,3 +77,22 @@ def test_icc_binary():
     flat = pd.DataFrame({"g": list("aabb"), "y": [0, 0, 0, 0]})          # 没有任何变异，估计不了
     assert math.isnan(M.icc_binary(flat, "g", "y"))
     assert math.isnan(M.icc_binary(clustered.iloc[:4], "g", "y"))       # 只有一组
+
+
+def test_equal_weight_bootstrap_averages_questions():
+    import pandas as pd
+    from analysis.pilot import metrics as M
+    # 题 1 有 4 条引用全是 1，题 2 只有 1 条是 0：按引用算 4/5，按题等权算 (1 + 0) / 2
+    df = pd.DataFrame({"题号": ["q1"] * 4 + ["q2"], "y": [1, 1, 1, 1, 0]})
+    p_row = M.bootstrap_proportion(df, "题号", "y", b=200, seed=1)[0]
+    p_eq, lo, hi = M.bootstrap_proportion(df, "题号", "y", b=200, seed=1, equal=True)
+    assert p_row == 0.8 and p_eq == 0.5 and 0 <= lo <= p_eq <= hi <= 1
+
+
+def test_wilson_interval():
+    from analysis.pilot import metrics as M
+    p, lo, hi = M.wilson(0, 20)
+    assert p == 0 and lo == 0 and 0.1 < hi < 0.2           # 0/20 的上界约 16%
+    p, lo, hi = M.wilson(10, 20)
+    assert abs(p - 0.5) < 1e-12 and abs((0.5 - lo) - (hi - 0.5)) < 1e-9
+    assert all(x != x for x in M.wilson(0, 0))            # n 为 0 时是 NaN

@@ -4,6 +4,7 @@
 “六件事”开头的对应 10/26 定下的标注规则（同步清单 C-1、C-3、C-5、C-10，I-7、I-8、I-10、I-13、I-16）。
 """
 import json
+import re
 import shutil
 from datetime import datetime, time
 
@@ -653,6 +654,14 @@ def test_supplement_lists_each_site_once(demo, tmp_path):
     new = pd.concat([W.read_supplement_workbook(f) for f in out.glob("补定_第2批_*.xlsx")])
     assert new["主域名"].tolist() == ["news.brand-new.example"] and new["补定编号"].tolist() == ["2-001"]
     assert (W.read_supplement_workbook(first[0])["代理评级"] != "").all()   # 第 1 批已经补的还在
+
+
+def test_report_has_equal_weight_unique_url_and_bounds(demo):
+    text = (demo[1] / "预实验分析报告.md").read_text(encoding="utf-8")
+    assert "| 网页版两轮，按题等权 |" in text and "| 网页版两轮，按独立网址 |" in text
+    m = re.search(r"页面打不开或判不了的引用有 (\d+) 条", text)
+    assert m and int(m.group(1)) > 0                      # 模拟数据里有打不开的 A、B 网页
+    assert "全算作不错配" in text and "全算作错配" in text
 
 
 def test_account_pages_are_supplemented_by_account():

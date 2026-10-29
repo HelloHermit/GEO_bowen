@@ -62,12 +62,13 @@ def cluster_bootstrap(df, cluster_col, stat, b=2000, seed=0, alpha=0.05):
     return point, float(lo), float(hi)
 
 
-def bootstrap_proportion(df, cluster_col, flag, b=2000, seed=0, alpha=0.05, strata=None):
+def bootstrap_proportion(df, cluster_col, flag, b=2000, seed=0, alpha=0.05, strata=None, equal=False):
     """cluster_bootstrap 的快速版，专用于“某个 0/1 列的平均值”：先按组求和、计数，再整组重抽样。
 
     flag 为空的行不计入；返回 (点估计, 下限, 上限)。
     strata 给出列名（或列名列表）时分层重抽样：各组按所在层归类，每层在本层的组里有放回地抽同样多个组，
     保持设计固定的各层题数（例如预实验每个“领域 × 题型”5 道题）。层取每组第一行的值。
+    equal=True 时按组等权：先算每组（每道题）的比例，再对组取平均，引用多的题不占更大的分量。
     """
     cols = {"g": df[cluster_col], "y": pd.to_numeric(df[flag], errors="coerce")}
     if strata:
@@ -81,6 +82,8 @@ def bootstrap_proportion(df, cluster_col, flag, b=2000, seed=0, alpha=0.05, stra
         return float("nan"), float("nan"), float("nan")
     grp = d.groupby("g", sort=True)
     sums, counts = grp["y"].sum().to_numpy(dtype=float), grp["y"].size().to_numpy(dtype=float)
+    if equal:                       # 每组算成比例、计数 1，下面的“合计 / 计数”就成了组的平均
+        sums, counts = sums / counts, np.ones_like(counts)
     point = float(sums.sum() / counts.sum())
     rng = np.random.default_rng(seed)
     if not strata:
@@ -97,6 +100,17 @@ def bootstrap_proportion(df, cluster_col, flag, b=2000, seed=0, alpha=0.05, stra
         vals = tot_s / tot_c
     lo, hi = np.quantile(vals, [alpha / 2, 1 - alpha / 2])
     return point, float(lo), float(hi)
+
+
+def wilson(k, n, z=1.96):
+    """比例的 Wilson 区间，返回 (点估计, 下限, 上限)；n 为 0 时都是 NaN。用于以网页为单位的比例。"""
+    if not n:
+        return float("nan"), float("nan"), float("nan")
+    p = k / n
+    den = 1 + z * z / n
+    mid = (p + z * z / (2 * n)) / den
+    half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / den
+    return p, max(0.0, mid - half), min(1.0, mid + half)
 
 
 def proportion(flag):

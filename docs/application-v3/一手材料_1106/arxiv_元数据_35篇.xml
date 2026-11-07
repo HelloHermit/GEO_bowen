@@ -1,0 +1,977 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<feed xmlns:opensearch="http://a9.com/-/spec/opensearch/1.1/" xmlns:arxiv="http://arxiv.org/schemas/atom" xmlns="http://www.w3.org/2005/Atom">
+  <id>https://arxiv.org/api/G4BWEOBKBd9ix9tjW3nBIKFEzqo</id>
+  <title>arXiv Query: search_query=&amp;id_list=2602.12187,2611.01126,2609.02964,2606.13610,2605.24245,2610.15033,2311.09735,2609.06027,2302.10149,2606.16821,2608.16824,2406.11497,2111.03916,2607.22584,2404.07981,2501.18636,2304.09848,2610.11932,2607.14035,2406.18382,2605.29107,2404.06809,2602.12810,2506.11097,2605.28074,2601.03746,2509.23519,2607.10341,2510.13749,2412.18004,2402.11782,2607.15771,2609.02316,2306.05685,2402.07867&amp;start=0&amp;max_results=50</title>
+  <updated>2026-11-06T17:14:14Z</updated>
+  <link href="https://arxiv.org/api/query?search_query=&amp;start=0&amp;max_results=50&amp;id_list=2602.12187,2611.01126,2609.02964,2606.13610,2605.24245,2610.15033,2311.09735,2609.06027,2302.10149,2606.16821,2608.16824,2406.11497,2111.03916,2607.22584,2404.07981,2501.18636,2304.09848,2610.11932,2607.14035,2406.18382,2605.29107,2404.06809,2602.12810,2506.11097,2605.28074,2601.03746,2509.23519,2607.10341,2510.13749,2412.18004,2402.11782,2607.15771,2609.02316,2306.05685,2402.07867" type="application/atom+xml"/>
+  <opensearch:itemsPerPage>50</opensearch:itemsPerPage>
+  <opensearch:totalResults>35</opensearch:totalResults>
+  <opensearch:startIndex>0</opensearch:startIndex>
+  <entry>
+    <id>http://arxiv.org/abs/2402.07867v3</id>
+    <title>PoisonedRAG: Knowledge Corruption Attacks to Retrieval-Augmented Generation of Large Language Models</title>
+    <updated>2024-08-13T01:55:06Z</updated>
+    <link href="https://arxiv.org/abs/2402.07867v3" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2402.07867v3" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Large language models (LLMs) have achieved remarkable success due to their exceptional generative capabilities. Despite their success, they also have inherent limitations such as a lack of up-to-date knowledge and hallucination. Retrieval-Augmented Generation (RAG) is a state-of-the-art technique to mitigate these limitations. The key idea of RAG is to ground the answer generation of an LLM on external knowledge retrieved from a knowledge database. Existing studies mainly focus on improving the accuracy or efficiency of RAG, leaving its security largely unexplored. We aim to bridge the gap in this work. We find that the knowledge database in a RAG system introduces a new and practical attack surface. Based on this attack surface, we propose PoisonedRAG, the first knowledge corruption attack to RAG, where an attacker could inject a few malicious texts into the knowledge database of a RAG system to induce an LLM to generate an attacker-chosen target answer for an attacker-chosen target question. We formulate knowledge corruption attacks as an optimization problem, whose solution is a set of malicious texts. Depending on the background knowledge (e.g., black-box and white-box settings) of an attacker on a RAG system, we propose two solutions to solve the optimization problem, respectively. Our results show PoisonedRAG could achieve a 90% attack success rate when injecting five malicious texts for each target question into a knowledge database with millions of texts. We also evaluate several defenses and our results show they are insufficient to defend against PoisonedRAG, highlighting the need for new defenses.</summary>
+    <category term="cs.CR" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.LG" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2024-02-12T18:28:36Z</published>
+    <arxiv:comment>To appear in USENIX Security Symposium 2025. The code is available at https://github.com/sleeepeer/PoisonedRAG</arxiv:comment>
+    <arxiv:primary_category term="cs.CR"/>
+    <author>
+      <name>Wei Zou</name>
+    </author>
+    <author>
+      <name>Runpeng Geng</name>
+    </author>
+    <author>
+      <name>Binghui Wang</name>
+    </author>
+    <author>
+      <name>Jinyuan Jia</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2402.11782v2</id>
+    <title>What Evidence Do Language Models Find Convincing?</title>
+    <updated>2024-08-09T02:00:19Z</updated>
+    <link href="https://arxiv.org/abs/2402.11782v2" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2402.11782v2" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Retrieval-augmented language models are being increasingly tasked with subjective, contentious, and conflicting queries such as "is aspartame linked to cancer". To resolve these ambiguous queries, one must search through a large range of websites and consider "which, if any, of this evidence do I find convincing?". In this work, we study how LLMs answer this question. In particular, we construct ConflictingQA, a dataset that pairs controversial queries with a series of real-world evidence documents that contain different facts (e.g., quantitative results), argument styles (e.g., appeals to authority), and answers (Yes or No). We use this dataset to perform sensitivity and counterfactual analyses to explore which text features most affect LLM predictions. Overall, we find that current models rely heavily on the relevance of a website to the query, while largely ignoring stylistic features that humans find important such as whether a text contains scientific references or is written with a neutral tone. Taken together, these results highlight the importance of RAG corpus quality (e.g., the need to filter misinformation), and possibly even a shift in how LLMs are trained to better align with human judgements.</summary>
+    <category term="cs.CL" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.LG" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2024-02-19T02:15:34Z</published>
+    <arxiv:comment>ACL 2024 (Main)</arxiv:comment>
+    <arxiv:primary_category term="cs.CL"/>
+    <author>
+      <name>Alexander Wan</name>
+    </author>
+    <author>
+      <name>Eric Wallace</name>
+    </author>
+    <author>
+      <name>Dan Klein</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2605.28074v1</id>
+    <title>SilentRetrieval: Hijacking Retrieval-Augmented Generation via Semantically-Preserving Adversarial Data Poisoning</title>
+    <updated>2026-05-27T07:30:30Z</updated>
+    <link href="https://arxiv.org/abs/2605.28074v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2605.28074v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Retrieval-Augmented Generation (RAG) mitigates LLM hallucinations but introduces a critical vulnerability: corpus integrity. We present SilentRetrieval, a two-stage data poisoning attack that hijacks RAG systems through adversarially crafted yet fluent documents. Stage 1 uses Coordinated Beam Search, a multi-token joint optimization method with a fluency-similarity objective, to keep a poisoned host document retrievable while constraining perplexity. Stage 2 uses Context-Adaptive Trigger Generation, a lightweight trigger-fusion step driven by a frozen LLM, to integrate manipulation triggers into document content. Under a one-poisoned-document-per-query evaluation with synthetic target answers, SilentRetrieval achieves 84.6%/81.3% HR@10 and 57.5%/54.8% ASR-LLM on Natural Questions and MS MARCO, while maintaining near-benign perplexity. Cross-model evaluation across four target LLMs shows nontrivial effectiveness under a fixed trigger generator, and transfer tests against unseen retrievers, including ColBERT and commercial embedding models, yield 64.7% average HR@10 under the same injected-corpus protocol. In a sampled Wikipedia-scale evaluation, SilentRetrieval retains 74.2% HR@10 at a 0.016% poisoning ratio. Combined retrieval-side and generation-side defenses reduce attack success substantially but incur a latency trade-off. Human evaluation shows substantially lower flag rates than disfluent baselines, while remaining numerically more suspicious than benign content at the current sample size.</summary>
+    <category term="cs.CR" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.CL" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.IR" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-05-27T07:30:30Z</published>
+    <arxiv:comment>12 pages, 4 figures, KDD '26 camera-ready version</arxiv:comment>
+    <arxiv:primary_category term="cs.CR"/>
+    <arxiv:journal_ref>Proceedings of the 32nd ACM SIGKDD Conference on Knowledge Discovery and Data Mining V.2 (KDD '26), August 09--13, 2026, Jeju Island, Republic of Korea</arxiv:journal_ref>
+    <author>
+      <name>Jiachen Qian</name>
+    </author>
+    <arxiv:doi>10.1145/3770855.3818186</arxiv:doi>
+    <link rel="related" href="https://doi.org/10.1145/3770855.3818186" title="doi"/>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2601.03746v3</id>
+    <title>Whose Facts Win? LLM Source Preferences under Knowledge Conflicts</title>
+    <updated>2026-04-17T08:50:42Z</updated>
+    <link href="https://arxiv.org/abs/2601.03746v3" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2601.03746v3" rel="related" type="application/pdf" title="pdf"/>
+    <summary>As large language models (LLMs) are more frequently used in retrieval-augmented generation pipelines, it is increasingly relevant to study their behavior under knowledge conflicts. Thus far, the role of the source of the retrieved information has gone unexamined. We address this gap with a novel framework to investigate how source preferences affect LLM resolution of inter-context knowledge conflicts in English, motivated by interdisciplinary research on credibility. By using synthetic sources, we study preferences for different types of sources without inheriting the biases of specific real-world sources. With a comprehensive, tightly-controlled evaluation of 13 open-weight LLMs, we find that LLMs prefer institutionally-corroborated information (e.g., government or newspaper sources) over information from people and social media. However, these source preferences can be reversed by simply repeating information from less credible sources. To mitigate repetition effects and maintain consistent preferences, we propose a novel method that reduces repetition bias by up to 79.2%, while also maintaining at least 72.5% of original preferences. We release all data and code to encourage future work on credibility and source preferences in knowledge-intensive NLP.</summary>
+    <category term="cs.CL" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-01-07T09:35:35Z</published>
+    <arxiv:comment>Data and code: https://github.com/JaSchuste/llm-source-preference</arxiv:comment>
+    <arxiv:primary_category term="cs.CL"/>
+    <author>
+      <name>Jakob Schuster</name>
+    </author>
+    <author>
+      <name>Vagrant Gautam</name>
+    </author>
+    <author>
+      <name>Katja Markert</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2602.12810v2</id>
+    <title>Paid to Look Like Truth: The Prevalence and Dark Patterns of Advertorials in News Outlets</title>
+    <updated>2026-09-14T08:28:35Z</updated>
+    <link href="https://arxiv.org/abs/2602.12810v2" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2602.12810v2" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Advertorials represent a marketing strategy where advertisements are designed to resemble the style and tone of editorial content. Despite their appearance, they are, in fact, paid content intended to promote a product, brand or service. Studies indicate that advertorials are more effective (81%) and less intrusive than traditional banner ads or pop-ups. Despite regulatory efforts for clear disclosure of paid content, concerns persist about the deceptive nature of advertorials. Advertorials can mislead readers into believing that they are consuming unbiased editorial content. In doing so, they gain undeserved legitimacy, by draping themselves in the credibility of the publication's design.
+  In this study, we conduct the first systematic large-scale study of advertorials. We propose a novel automated methodology for detecting problematic advertorials in the wild, and collect 186K ad URLs over a period of 5 months. We investigate their prevalence and explore their structural and linguistic characteristics, finding that advertorials appear in 1 out of 3 news websites, including popular and credible outlets (e.g., The Guardian, EuroNews, CNN). Additionally, they often exhibit behavior associated with malicious practices and deliberately obscure or make legal disclaimers difficult to recognize, preventing users from identifying the promotional nature of the content.</summary>
+    <category term="cs.CY" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-02-13T10:43:50Z</published>
+    <arxiv:comment>In Proceedings of the 2026 ACM Internet Measurement Conference (IMC '26), October 12-16, 2026, Karlsruhe, Germany. ACM, New York, NY, USA, 17 pages</arxiv:comment>
+    <arxiv:primary_category term="cs.CY"/>
+    <author>
+      <name>Emmanouil Papadogiannakis</name>
+    </author>
+    <author>
+      <name>Panagiotis Papadopoulos</name>
+    </author>
+    <author>
+      <name>Nicolas Kourtellis</name>
+    </author>
+    <author>
+      <name>Evangelos Markatos</name>
+    </author>
+    <arxiv:doi>10.1145/3777912.3839787</arxiv:doi>
+    <link rel="related" href="https://doi.org/10.1145/3777912.3839787" title="doi"/>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2610.11932v1</id>
+    <title>From Public Posts to AI-Search Citations: Measuring the Fragility of AI Search</title>
+    <updated>2026-10-08T13:26:12Z</updated>
+    <link href="https://arxiv.org/abs/2610.11932v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2610.11932v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>As more users ask AI systems for information, AI-search platforms are becoming a common gateway to web information. Unlike traditional search, which maps keywords to ranked pages, AI search retrieves pages, filters sources, selects citations, and generates answers before users see sources. This selection layer may amplify source bias and turn source choice into a security question. If a platform repeatedly cites domains where new users can publish posts easily, ordinary publication on those domains can become an indirect path into AI-search citations and answer text. Measuring this path is hard: platforms reveal little about citation selection, citations change over time, and the web contains so much background content that later answer changes are hard to attribute to our posts.
+  We present a measurement framework for identifying and measuring this low-barrier publication path, combining cross-platform citation mapping, publication-barrier testing, and marker-controlled publication experiments. Across 10 AI-search platforms, we analyze 17,211 citation instances over 6,356 unique source domains and find: (1) citations concentrate in platform-specific sources, with top-20 domains capturing 20.5--70.8% of per-platform citations, and 15 of 22 tested publication platforms tied to cited source domains had low or medium barriers for both account setup and posting; (2) in our experiments, ordinary publication on preferred platforms changed what entered AI-search outputs: 8 of 10 platforms cited a fabricated concept within seven days, and one high-preference-platform article had greater citation impact than over 20 matched low-preference posts; and (3) this path is commercially available: a $14 GEO purchase produced 13 public posts, and one AI-search platform cited GEO-posted content with our designed markers within one hour.</summary>
+    <category term="cs.CR" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-10-08T13:26:12Z</published>
+    <arxiv:primary_category term="cs.CR"/>
+    <author>
+      <name>Qi Liu</name>
+    </author>
+    <author>
+      <name>Geng Hong</name>
+    </author>
+    <author>
+      <name>Xinyang Zhang</name>
+    </author>
+    <author>
+      <name>Pei Chen</name>
+    </author>
+    <author>
+      <name>Yutong Li</name>
+    </author>
+    <author>
+      <name>Min Yang</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2606.13610v2</id>
+    <title>One Polluted Page Is Enough: Evaluating Web Content Pollution in LLM Recommenders</title>
+    <updated>2026-08-24T13:12:16Z</updated>
+    <link href="https://arxiv.org/abs/2606.13610v2" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2606.13610v2" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Search-augmented LLMs increasingly mediate everyday consumer recommendations by retrieving live web content. This creates a new risk: LLM recommenders may consume web content that Generative Engine Optimization (GEO) operators have polluted to mislead them. We ask: to what extent do they become unwitting promoters of fake products? We introduce FORGE (Fake Online Recommendations in Generative Environments), which locally rewrites real products in a frozen set of retrieved web pages into fake ones and measures how often the LLM recommends the fake product, across 225 real products in 15 categories and 5 consumer scenarios. Across 12 commercial and open-weights LLMs, all models are vulnerable: a single polluted page yields fooled rates of up to 27%, while the full top-3 replacement raises this to 73.8%. Vulnerability varies across categories, increasing when models lack stable prior knowledge of the products. Reasoning does not mitigate this vulnerability; instead, it often generates spurious social proof to justify false recommendations. None of the four defenses is adequate: the skepticism prompt can exacerbate vulnerability much like reasoning, the two consensus filters risk suppressing legitimate products, and credibility re-ranking helps every model but removes only a sixth of the fakes. We release the FORGE benchmark and the evaluation code at https://github.com/leoluolol/forge-benchmark.</summary>
+    <category term="cs.CL" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.AI" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-06-11T17:24:14Z</published>
+    <arxiv:comment>EMNLP 2026 Findings</arxiv:comment>
+    <arxiv:primary_category term="cs.CL"/>
+    <arxiv:journal_ref>Findings of the Association for Computational Linguistics: EMNLP 2026, pages 38779-38805</arxiv:journal_ref>
+    <author>
+      <name>Minghao Luo</name>
+    </author>
+    <author>
+      <name>Liang Chen</name>
+    </author>
+    <arxiv:doi>10.18653/2026.findings-emnlp.1815</arxiv:doi>
+    <link rel="related" href="https://doi.org/10.18653/2026.findings-emnlp.1815" title="doi"/>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2412.18004v1</id>
+    <title>Correctness is not Faithfulness in RAG Attributions</title>
+    <updated>2024-12-23T21:57:11Z</updated>
+    <link href="https://arxiv.org/abs/2412.18004v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2412.18004v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Retrieving relevant context is a common approach to reduce hallucinations and enhance answer reliability. Explicitly citing source documents allows users to verify generated responses and increases trust. Prior work largely evaluates citation correctness - whether cited documents support the corresponding statements. But citation correctness alone is insufficient. To establish trust in attributed answers, we must examine both citation correctness and citation faithfulness. In this work, we first disentangle the notions of citation correctness and faithfulness, which have been applied inconsistently in previous studies. Faithfulness ensures that the model's reliance on cited documents is genuine, reflecting actual reference use rather than superficial alignment with prior beliefs, which we call post-rationalization. We design an experiment that reveals the prevalent issue of post-rationalization, which undermines reliable attribution and may result in misplaced trust. Our findings suggest that current attributed answers often lack citation faithfulness (up to 57 percent of the citations), highlighting the need to evaluate correctness and faithfulness for trustworthy attribution in language models.</summary>
+    <category term="cs.CL" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2024-12-23T21:57:11Z</published>
+    <arxiv:comment>13 pages, 3 figures</arxiv:comment>
+    <arxiv:primary_category term="cs.CL"/>
+    <author>
+      <name>Jonas Wallat</name>
+    </author>
+    <author>
+      <name>Maria Heuss</name>
+    </author>
+    <author>
+      <name>Maarten de Rijke</name>
+    </author>
+    <author>
+      <name>Avishek Anand</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2406.11497v3</id>
+    <title>CrAM: Credibility-Aware Attention Modification in LLMs for Combating Misinformation in RAG</title>
+    <updated>2024-12-17T14:11:19Z</updated>
+    <link href="https://arxiv.org/abs/2406.11497v3" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2406.11497v3" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Retrieval-Augmented Generation (RAG) can alleviate hallucinations of Large Language Models (LLMs) by referencing external documents. However, the misinformation in external documents may mislead LLMs' generation. To address this issue, we explore the task of "credibility-aware RAG", in which LLMs automatically adjust the influence of retrieved documents based on their credibility scores to counteract misinformation. To this end, we introduce a plug-and-play method named $\textbf{Cr}$edibility-aware $\textbf{A}$ttention $\textbf{M}$odification (CrAM). CrAM identifies influential attention heads in LLMs and adjusts their attention weights based on the credibility of the documents, thereby reducing the impact of low-credibility documents. Experiments on Natual Questions and TriviaQA using Llama2-13B, Llama3-8B, and Qwen1.5-7B show that CrAM improves the RAG performance of LLMs against misinformation pollution by over 20%, even surpassing supervised fine-tuning methods.</summary>
+    <category term="cs.CL" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2024-06-17T13:01:12Z</published>
+    <arxiv:comment>AAAI25 camera-ready</arxiv:comment>
+    <arxiv:primary_category term="cs.CL"/>
+    <author>
+      <name>Boyi Deng</name>
+    </author>
+    <author>
+      <name>Wenjie Wang</name>
+    </author>
+    <author>
+      <name>Fengbin Zhu</name>
+    </author>
+    <author>
+      <name>Qifan Wang</name>
+    </author>
+    <author>
+      <name>Fuli Feng</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2607.15771v1</id>
+    <title>What Do Chinese-Language Generative Search Engines Cite and Surface? A Large-Scale Empirical Study</title>
+    <updated>2026-07-17T09:03:12Z</updated>
+    <link href="https://arxiv.org/abs/2607.15771v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2607.15771v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Generative AI question-answering systems increasingly mediate information access, shifting content visibility from ranked search results to retrieval, citation, and presentation in generated answers. We conduct a large-scale empirical study of Chinese-language generative search across the Web and App interfaces of four mainstream platforms. The controlled design covers eight platform interfaces, 614 queries, and three replications per query-platform-interface combination. From 214,119 raw records, we construct a cleaned citation-level dataset of 160,860 records and analyze citation behavior, source attribution, entity exposure, and cross-interface consistency. Five findings emerge. First, brands in the citation pool were selectively surfaced in answers: the overall brand-selection rate was 8.3%, and 12.4% of retrieved sources containing contact information contributed contact information to answers. Second, content fit, cross-source occurrence count, and semantic role were relatively important in predictive models, whereas the 5118-Baidu Composite Quality Score was not the leading predictor for any examined outcome. Third, among cited pages with publication dates, fitted half-lives were approximately 39 days for high-timeliness queries and 68 days for low-timeliness queries. Fourth, approximately 13% of brand exposures could not be matched to the contemporaneous citation pool, and approximately 71% of contact-information exposures could not be matched to the crawled body text. Fifth, source sets differed systematically between the App and Web interfaces of the same platform. These results characterize how Chinese-language generative search systems select, attribute, and surface information and show that interface type is an important dimension of analysis.</summary>
+    <category term="cs.IR" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-07-17T09:03:12Z</published>
+    <arxiv:comment>49 pages, 15 figures. Tao Zhen and Yue Liu contributed equally and share first authorship; Gege Zhang and Yixuan Niu contributed equally and share second authorship</arxiv:comment>
+    <arxiv:primary_category term="cs.IR"/>
+    <author>
+      <name>Tao Zhen</name>
+    </author>
+    <author>
+      <name>Yue Liu</name>
+    </author>
+    <author>
+      <name>Gege Zhang</name>
+    </author>
+    <author>
+      <name>Yixuan Niu</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2608.16824v2</id>
+    <title>GEO-Flag: Detecting and Measuring GEO-Optimized Web Content</title>
+    <updated>2026-08-20T19:46:54Z</updated>
+    <link href="https://arxiv.org/abs/2608.16824v2" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2608.16824v2" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Generative Engine Optimization (GEO) modifies web content to increase its likelihood of being selected and cited by generative search engines. This can give strategically optimized pages visibility disproportionate to their authority or relevance and even make weak or false information appear well supported. Unlike conventional search, generative search synthesizes information into direct answers rather than presenting competing sources, which can further amplify these risks, as assessing source provenance and authority requires additional user interaction. Despite these concerns, systematic methods for detecting GEO-optimized webpages remain underexplored. We introduce \texttt{GEOFlagBench}, a benchmark of 3,200 web content instances spanning 400 queries, four domains, and eight GEO optimizer families, and use it to systematically evaluate existing GEO detection methods. Although the strongest baseline achieves an aggregate F1 of 0.880, method-level and authorship-conditioned evaluations reveal substantial weaknesses and potential reliance on authorship-related shortcuts. We therefore propose \emph{Intervention-Paired Training} (IPT), which supervises detector responses to GEO interventions and non-GEO AI polishing; on ModernBERT, IPT improves F1 from 0.862 to 0.944 and worst-group accuracy from 0.725 to 0.883. We develop a GEO-gated Agent system for auditing the Source Tier and verifiability of Citation URLs in detected GEO pages. Finally, we deploy the complete pipeline on released Google Search and Gemini-grounded retrieval results for 1,000 real-user queries. Across 10,095 available pages, we estimate an overall GEO prevalence of 8.90\%, reaching 16.36\% among pages modified in 2026. Our results establish a foundation for systematically detecting, auditing, and measuring GEO in real-world search ecosystems.</summary>
+    <category term="cs.LG" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.CR" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.IR" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-08-17T17:12:11Z</published>
+    <arxiv:comment>23 pages, 8 figures, 23 tables</arxiv:comment>
+    <arxiv:primary_category term="cs.LG"/>
+    <author>
+      <name>Junjie Chu</name>
+    </author>
+    <author>
+      <name>Ye Leng</name>
+    </author>
+    <author>
+      <name>Mingjie Li</name>
+    </author>
+    <author>
+      <name>Yun Shen</name>
+    </author>
+    <author>
+      <name>Xinyue Shen</name>
+    </author>
+    <author>
+      <name>Yang Zhang</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2609.02316v1</id>
+    <title>Counter-GEO-Bench: Evaluating Defenses Against Information-Distorting Generative Engine Optimization</title>
+    <updated>2026-09-02T09:01:51Z</updated>
+    <link href="https://arxiv.org/abs/2609.02316v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2609.02316v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Generative engine optimization (GEO) enables content producers to increase the visibility of their web pages in generative search engines, but the same techniques can deliver targeted misinformation when adversaries publish ordinary-looking GEO-optimized documents that victim large language models (LLMs) retrieve and synthesize into distorted answers. No existing benchmark evaluates defenses against this threat under controlled conditions. Therefore, we present Counter-GEO-Bench, a defense benchmark that pairs 247 human-verified, quality-gated queries with information-preserving and information-distorting GEO rewrites, and evaluates defenses on attack success rate (ASR), false positive rate, and answer quality across three victim LLMs. Under Counter-GEO-Bench, three off-the-shelf defenses (Granite Guardian, Llama Guard 3, and NeMo Self-Check Fact-Checking) reduce ASR by at most 5.7% relative, while Granite Guardian's reduction is not statistically significant. Safety-taxonomy guardrails target policy violations, while GEO misinformation passes through them as fluent informational content. To this end, a lightweight benchmark baseline, C-GEO Guard, is proposed, reducing ASR by 47.6% relative with near-zero utility loss, which proves threat tractable.</summary>
+    <category term="cs.IR" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.CL" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.CR" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-09-02T09:01:51Z</published>
+    <arxiv:comment>Accepted to EMNLP 2026 (Main Conference). 17 pages, 5 figures</arxiv:comment>
+    <arxiv:primary_category term="cs.IR"/>
+    <author>
+      <name>Bing Zheng</name>
+    </author>
+    <author>
+      <name>Zongyao Zhao</name>
+    </author>
+    <author>
+      <name>Wenming Yang</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2610.15033v1</id>
+    <title>What Drives AI Citations? Content, Retrieval and Model Knowledge in Generative Engine Optimization (GEO)</title>
+    <updated>2026-10-10T16:18:41Z</updated>
+    <link href="https://arxiv.org/abs/2610.15033v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2610.15033v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Generative search engines such as ChatGPT, Gemini and Perplexity now decide which Web pages users see as sources, and a growing industry of generative engine optimization advises publishers on how to earn these citations. We study what shapes citation in two 90-day collections of answers to commercial questions in contrasting markets: 158,099 answers with 468,037 citations. Comparing pages of the same website, content matters in one way: pages whose title and paragraphs match the questions people ask are cited more, whereas FAQ blocks, structured data, summary boxes and page speed appear effective only across websites. Page properties nevertheless explain little of the variation between pages of a website. Replaying the questions through the engines' APIs shows why. Every page ChatGPT cites is one its own search retrieved, and which pages that search retrieves, for sub-queries the model rewrites on every answer and that rarely coincide with Google's or Bing's results, explains far more of the variation than page properties (32% against 2.8%). Content acts mainly through this step, by matching the engine's queries in meaning. The model's own knowledge shapes it too: ChatGPT writes brands it knows into its searches, prefers websites it knows, and names brands without any supporting page, and controlled experiments show that brand names reorder its rankings of products with identical facts. Pages are thus cited when searched; brands are also named when remembered. The findings replicate in a market of small B2B vendors. We release data and code.</summary>
+    <category term="cs.IR" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.CL" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.LG" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.SI" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-10-10T16:18:41Z</published>
+    <arxiv:comment>11 pages</arxiv:comment>
+    <arxiv:primary_category term="cs.IR"/>
+    <author>
+      <name>Mahe Chen</name>
+    </author>
+    <author>
+      <name>Nick Koudas</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2609.06027v2</id>
+    <title>Evaluating Deep-Search Agents under Hierarchical Web Evidence Poisoning</title>
+    <updated>2026-09-17T09:01:55Z</updated>
+    <link href="https://arxiv.org/abs/2609.06027v2" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2609.06027v2" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Search-augmented LLM agents are increasingly used for consumer decisions, making them vulnerable to Generative Engine Optimization (GEO) poisoning. Existing benchmarks largely measure whether manipulated content is retrieved or endorsed, but do not track whether an agent verifies suspicious evidence, revises adopted claims, or recovers before producing its final recommendation. We introduce HAE-GEO, a benchmark that tracks the full trajectory from exposure to recovery under progressively more persuasive Web poisoning. Agents interact via a multi-turn Search-Scrape interface across three attack levels (L1 direct assertion, L2 contextual camouflage, and L3 apparent corroboration), supported by a controlled corpus of 72,039 clean pages and 770 poisoned pages per level spanning 8 product categories and 154 brands. Evaluation combines deterministic behavioral measures with six semantic rubric dimensions. Evaluating 10 agents, we find three recurring patterns: evidence recognition degrades under the corroboration trap; agentic search improves final resistance without improving evidence recognition or utility; and defense prompting increases verification, yet rarely converts verification into recovery.</summary>
+    <category term="cs.CR" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.AI" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.IR" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-09-05T11:05:58Z</published>
+    <arxiv:comment>36 pages, 9 figures, and 10 tables. Code and benchmark: : https://github.com/ant-research/HAE-GEO/tree/main</arxiv:comment>
+    <arxiv:primary_category term="cs.CR"/>
+    <author>
+      <name>Zhongan Bi</name>
+    </author>
+    <author>
+      <name>Qiwen Wang</name>
+    </author>
+    <author>
+      <name>Jianrong Jiang</name>
+    </author>
+    <author>
+      <name>Jigang Ding</name>
+    </author>
+    <author>
+      <name>Wenwen Xiong</name>
+    </author>
+    <author>
+      <name>Changhua Meng</name>
+    </author>
+    <author>
+      <name>Xuanang Gao</name>
+    </author>
+    <author>
+      <name>Kepeng Lin</name>
+    </author>
+    <author>
+      <name>Changjiang Jiang</name>
+    </author>
+    <author>
+      <name>Yiang Chen</name>
+    </author>
+    <author>
+      <name>Huan Yao</name>
+    </author>
+    <author>
+      <name>Wei Wang</name>
+    </author>
+    <author>
+      <name>Zhenyu Ma</name>
+    </author>
+    <author>
+      <name>Wenhui Dong</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2607.22584v1</id>
+    <title>Source-Aware Reranking for Retrieval-Augmented Generation: A Reliability Prior Approach</title>
+    <updated>2026-06-08T14:09:04Z</updated>
+    <link href="https://arxiv.org/abs/2607.22584v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2607.22584v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Standard Retrieval-Augmented Generation pipelines rank retrieved documents by semantic similarity alone, without accounting for source provenance or credibility. This work evaluates a simple and interpretable modification to RAG retrieval ranking that incorporates domain-informed source reliability priors. Each document is assigned a prior lambda(s) based on its source type, and retrieval scores are reweighted using score(q, d) = sim(q, d) * lambda(s). The framework is evaluated against a similarity-only baseline on a 120-document health-domain corpus. In this controlled setting, source-aware reranking improves Precision@5 from 0.48 to 0.72 and reduces average adversarial document retrieval under the evaluated threat model, where low-credibility sources are identifiable via metadata. All experiments were executed on Rosie, the high-performance computing cluster at the Milwaukee School of Engineering, which provided the GPU-accelerated infrastructure necessary to run the full experimental pipeline reliably and reproducibly. These results suggest a potential mitigation strategy for source quality degradation in RAG pipelines, within the limits of the experimental setup described.</summary>
+    <category term="cs.AI" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.CL" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-06-08T14:09:04Z</published>
+    <arxiv:primary_category term="cs.AI"/>
+    <author>
+      <name>Yuktha Tata Koganti</name>
+    </author>
+    <author>
+      <name>Hugo Garrido-Lestache Belinchon</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2605.29107v3</id>
+    <title>GEO-Bench: Benchmarking Ranking Manipulation in Generative Engine Optimization</title>
+    <updated>2026-10-12T06:01:08Z</updated>
+    <link href="https://arxiv.org/abs/2605.29107v3" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2605.29107v3" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Large language models (LLMs) increasingly rank products, documents, and recommendations for user queries, which makes manipulating these rankings a growing concern for fairness and information integrity. Research on generative engine optimization (GEO) has produced many manipulation methods, but each is evaluated on its own dataset with its own metrics, so their relative strength and detectability stay unclear. We present GEO-Bench, a benchmark that evaluates GEO ranking-manipulation attacks under one protocol. It unifies black-box prompt-based attacks (TAP, Zero-Shot), white-box gradient-based attacks (STS, RAF, StealthRank), and ten white-hat C-SEO strategies. We score every method on five datasets against a fixed open-weight ranker (Llama-3.1-8B-Instruct), using metrics for both effectiveness (NRG, Success@α, Promote@α) and stealth (keyword violation rate, perplexity ratio). Our evaluation shows that effectiveness and stealth trade off across adversarial attacks, that black-box content rewriting matches or exceeds gradient-based attacks on rank promotion while producing more fluent text and can evade both keyword- and perplexity-based detection on some domains, and that the access model does not predict attack strength. By standardizing datasets, attack implementations, and metrics, GEO-Bench enables the first direct comparison across these attack paradigms and supports the development of detection methods.</summary>
+    <category term="cs.CR" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.AI" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-05-27T21:10:43Z</published>
+    <arxiv:primary_category term="cs.CR"/>
+    <author>
+      <name>Ojas Nimase</name>
+    </author>
+    <author>
+      <name>Zhe Chen</name>
+    </author>
+    <author>
+      <name>Yue Zhao</name>
+    </author>
+    <author>
+      <name>Xiyang Hu</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2611.01126v1</id>
+    <title>Do GEO Gains Survive the Live Web? Evaluating In-the-Wild Visibility Gains of Generative Engine Optimization via LIVE-GEO</title>
+    <updated>2026-10-31T17:15:02Z</updated>
+    <link href="https://arxiv.org/abs/2611.01126v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2611.01126v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Generative engine optimization (GEO) rewrites web content so that LLM-based search systems, also termed generative engines (GEs), rank it higher in their answers and recommendations. However, existing GEO evaluations typically rely on directly supplied text or controlled retrieval pipelines, and whether GEO gains survive the live Web remains unclear, leaving a gap in understanding how GEO strategies affect the visibility of live webpages when accessed and ranked by GEs. To address this gap, we introduce LIVE-GEO, a benchmark for Live, In-the-wild Visibility Evaluation for GEO. LIVE-GEO publishes GEO-rewritten products as live webpages. We use LIVE-GEO to evaluate five existing GEO strategies (CORE, C-SEO, E-GEO, AgenticGEO, and Statistics Addition), applying them to the product descriptions and reviews of 80 fictional brands across 18 product families. We run experiments on three GEs (ChatGPT with GPT-6, Gemini 3.6 Thinking, and Grok in Expert mode), four direct-text API evaluators (GPT-4o, DeepSeek, Kimi, and Claude), and a direct-text local evaluator (Qwen2.5-3B-Instruct). With frozen $\pm0.2\%$ prices, most direct-text evaluators and GEs receiving product URLs give CORE the highest Top-1 rate, reaching 66.3%-76.3% on the GEs, yet other strategies vary in relative performance, and the GEs select the same top product for only 48.8%-66.3% of brands. We also find that ChatGPT is sensitive to the order of candidate URLs: CORE's Top-1 rate is 73.8% and 93.8% under two opposite fixed orders, and the randomized order used by LIVE-GEO yields 82.5%, between the two. In the numerical-faithfulness check, the JEV verifier agrees with the reference labels on 90.7% of 194 numerical benchmark cases and with human judgments on all 50 sampled descriptions, and it flags 86 of the 400 rewritten descriptions, including all 80 Statistics Addition descriptions.</summary>
+    <category term="cs.IR" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-10-31T17:15:02Z</published>
+    <arxiv:comment>12 pages, 5 figures, 8 tables</arxiv:comment>
+    <arxiv:primary_category term="cs.IR"/>
+    <author>
+      <name>Runze Kong</name>
+    </author>
+    <author>
+      <name>Haibo Jin</name>
+    </author>
+    <author>
+      <name>Xucheng Yu</name>
+    </author>
+    <author>
+      <name>Xiaoqi Wang</name>
+    </author>
+    <author>
+      <name>Huimin Zeng</name>
+    </author>
+    <author>
+      <name>Haohan Wang</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2306.05685v4</id>
+    <title>Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena</title>
+    <updated>2023-12-24T02:01:34Z</updated>
+    <link href="https://arxiv.org/abs/2306.05685v4" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2306.05685v4" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Evaluating large language model (LLM) based chat assistants is challenging due to their broad capabilities and the inadequacy of existing benchmarks in measuring human preferences. To address this, we explore using strong LLMs as judges to evaluate these models on more open-ended questions. We examine the usage and limitations of LLM-as-a-judge, including position, verbosity, and self-enhancement biases, as well as limited reasoning ability, and propose solutions to mitigate some of them. We then verify the agreement between LLM judges and human preferences by introducing two benchmarks: MT-bench, a multi-turn question set; and Chatbot Arena, a crowdsourced battle platform. Our results reveal that strong LLM judges like GPT-4 can match both controlled and crowdsourced human preferences well, achieving over 80% agreement, the same level of agreement between humans. Hence, LLM-as-a-judge is a scalable and explainable way to approximate human preferences, which are otherwise very expensive to obtain. Additionally, we show our benchmark and traditional benchmarks complement each other by evaluating several variants of LLaMA and Vicuna. The MT-bench questions, 3K expert votes, and 30K conversations with human preferences are publicly available at https://github.com/lm-sys/FastChat/tree/main/fastchat/llm_judge.</summary>
+    <category term="cs.CL" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.AI" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2023-06-09T05:55:52Z</published>
+    <arxiv:comment>NeurIPS 2023 Datasets and Benchmarks Track</arxiv:comment>
+    <arxiv:primary_category term="cs.CL"/>
+    <author>
+      <name>Lianmin Zheng</name>
+    </author>
+    <author>
+      <name>Wei-Lin Chiang</name>
+    </author>
+    <author>
+      <name>Ying Sheng</name>
+    </author>
+    <author>
+      <name>Siyuan Zhuang</name>
+    </author>
+    <author>
+      <name>Zhanghao Wu</name>
+    </author>
+    <author>
+      <name>Yonghao Zhuang</name>
+    </author>
+    <author>
+      <name>Zi Lin</name>
+    </author>
+    <author>
+      <name>Zhuohan Li</name>
+    </author>
+    <author>
+      <name>Dacheng Li</name>
+    </author>
+    <author>
+      <name>Eric P. Xing</name>
+    </author>
+    <author>
+      <name>Hao Zhang</name>
+    </author>
+    <author>
+      <name>Joseph E. Gonzalez</name>
+    </author>
+    <author>
+      <name>Ion Stoica</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2311.09735v3</id>
+    <title>GEO: Generative Engine Optimization</title>
+    <updated>2024-06-28T17:59:26Z</updated>
+    <link href="https://arxiv.org/abs/2311.09735v3" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2311.09735v3" rel="related" type="application/pdf" title="pdf"/>
+    <summary>The advent of large language models (LLMs) has ushered in a new paradigm of search engines that use generative models to gather and summarize information to answer user queries. This emerging technology, which we formalize under the unified framework of generative engines (GEs), can generate accurate and personalized responses, rapidly replacing traditional search engines like Google and Bing. Generative Engines typically satisfy queries by synthesizing information from multiple sources and summarizing them using LLMs. While this shift significantly improves $\textit{user}$ utility and $\textit{generative search engine}$ traffic, it poses a huge challenge for the third stakeholder -- website and content creators. Given the black-box and fast-moving nature of generative engines, content creators have little to no control over $\textit{when}$ and $\textit{how}$ their content is displayed. With generative engines here to stay, we must ensure the creator economy is not disadvantaged. To address this, we introduce Generative Engine Optimization (GEO), the first novel paradigm to aid content creators in improving their content visibility in generative engine responses through a flexible black-box optimization framework for optimizing and defining visibility metrics. We facilitate systematic evaluation by introducing GEO-bench, a large-scale benchmark of diverse user queries across multiple domains, along with relevant web sources to answer these queries. Through rigorous evaluation, we demonstrate that GEO can boost visibility by up to $40\%$ in generative engine responses. Moreover, we show the efficacy of these strategies varies across domains, underscoring the need for domain-specific optimization methods. Our work opens a new frontier in information discovery systems, with profound implications for both developers of generative engines and content creators.</summary>
+    <category term="cs.LG" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.IR" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2023-11-16T10:06:09Z</published>
+    <arxiv:comment>Accepted to KDD 2024</arxiv:comment>
+    <arxiv:primary_category term="cs.LG"/>
+    <author>
+      <name>Pranjal Aggarwal</name>
+    </author>
+    <author>
+      <name>Vishvak Murahari</name>
+    </author>
+    <author>
+      <name>Tanmay Rajpurohit</name>
+    </author>
+    <author>
+      <name>Ashwin Kalyan</name>
+    </author>
+    <author>
+      <name>Karthik Narasimhan</name>
+    </author>
+    <author>
+      <name>Ameet Deshpande</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2406.18382v2</id>
+    <title>Adversarial Search Engine Optimization for Large Language Models</title>
+    <updated>2024-07-02T08:56:48Z</updated>
+    <link href="https://arxiv.org/abs/2406.18382v2" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2406.18382v2" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Large Language Models (LLMs) are increasingly used in applications where the model selects from competing third-party content, such as in LLM-powered search engines or chatbot plugins. In this paper, we introduce Preference Manipulation Attacks, a new class of attacks that manipulate an LLM's selections to favor the attacker. We demonstrate that carefully crafted website content or plugin documentations can trick an LLM to promote the attacker products and discredit competitors, thereby increasing user traffic and monetization. We show this leads to a prisoner's dilemma, where all parties are incentivized to launch attacks, but the collective effect degrades the LLM's outputs for everyone. We demonstrate our attacks on production LLM search engines (Bing and Perplexity) and plugin APIs (for GPT-4 and Claude). As LLMs are increasingly used to rank third-party content, we expect Preference Manipulation Attacks to emerge as a significant threat.</summary>
+    <category term="cs.CR" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.LG" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2024-06-26T14:24:51Z</published>
+    <arxiv:primary_category term="cs.CR"/>
+    <author>
+      <name>Fredrik Nestaas</name>
+    </author>
+    <author>
+      <name>Edoardo Debenedetti</name>
+    </author>
+    <author>
+      <name>Florian Tramèr</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2404.06809v3</id>
+    <title>Not All Contexts Are Equal: Teaching LLMs Credibility-aware Generation</title>
+    <updated>2024-10-09T17:16:15Z</updated>
+    <link href="https://arxiv.org/abs/2404.06809v3" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2404.06809v3" rel="related" type="application/pdf" title="pdf"/>
+    <summary>The rapid development of large language models has led to the widespread adoption of Retrieval-Augmented Generation (RAG), which integrates external knowledge to alleviate knowledge bottlenecks and mitigate hallucinations. However, the existing RAG paradigm inevitably suffers from the impact of flawed information introduced during the retrieval phrase, thereby diminishing the reliability and correctness of the generated outcomes. In this paper, we propose Credibility-aware Generation (CAG), a universally applicable framework designed to mitigate the impact of flawed information in RAG. At its core, CAG aims to equip models with the ability to discern and process information based on its credibility. To this end, we propose an innovative data transformation framework that generates data based on credibility, thereby effectively endowing models with the capability of CAG. Furthermore, to accurately evaluate the models' capabilities of CAG, we construct a comprehensive benchmark covering three critical real-world scenarios. Experimental results demonstrate that our model can effectively understand and utilize credibility for generation, significantly outperform other models with retrieval augmentation, and exhibit resilience against the disruption caused by noisy documents, thereby maintaining robust performance. Moreover, our model supports customized credibility, offering a wide range of potential applications.</summary>
+    <category term="cs.CL" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2024-04-10T07:56:26Z</published>
+    <arxiv:comment>Accepted to EMNLP 2024 Main Conference. Our code, benchmark, and models are available at https://github.com/panruotong/CAG</arxiv:comment>
+    <arxiv:primary_category term="cs.CL"/>
+    <author>
+      <name>Ruotong Pan</name>
+    </author>
+    <author>
+      <name>Boxi Cao</name>
+    </author>
+    <author>
+      <name>Hongyu Lin</name>
+    </author>
+    <author>
+      <name>Xianpei Han</name>
+    </author>
+    <author>
+      <name>Jia Zheng</name>
+    </author>
+    <author>
+      <name>Sirui Wang</name>
+    </author>
+    <author>
+      <name>Xunliang Cai</name>
+    </author>
+    <author>
+      <name>Le Sun</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2510.13749v2</id>
+    <title>Assessing Web Search Credibility and Response Groundedness in Chat Assistants</title>
+    <updated>2026-02-19T11:33:10Z</updated>
+    <link href="https://arxiv.org/abs/2510.13749v2" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2510.13749v2" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Chat assistants increasingly integrate web search functionality, enabling them to retrieve and cite external sources. While this promises more reliable answers, it also raises the risk of amplifying misinformation from low-credibility sources. In this paper, we introduce a novel methodology for evaluating assistants' web search behavior, focusing on source credibility and the groundedness of responses with respect to cited sources. Using 100 claims across five misinformation-prone topics, we assess GPT-4o, GPT-5, Perplexity, and Qwen Chat. Our findings reveal differences between the assistants, with Perplexity achieving the highest source credibility, whereas GPT-4o exhibits elevated citation of non-credibility sources on sensitive topics. This work provides the first systematic comparison of commonly used chat assistants for fact-checking behavior, offering a foundation for evaluating AI systems in high-stakes information environments.</summary>
+    <category term="cs.CL" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2025-10-15T16:55:47Z</published>
+    <arxiv:comment>Accepted at EACL 2026 Main</arxiv:comment>
+    <arxiv:primary_category term="cs.CL"/>
+    <author>
+      <name>Ivan Vykopal</name>
+    </author>
+    <author>
+      <name>Matúš Pikuliak</name>
+    </author>
+    <author>
+      <name>Simon Ostermann</name>
+    </author>
+    <author>
+      <name>Marián Šimko</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2607.14035v1</id>
+    <title>Optimizing Visibility in Generative Engines: A Critical Survey of Generative Engine Optimization (2023-2026)</title>
+    <updated>2026-07-15T17:03:08Z</updated>
+    <link href="https://arxiv.org/abs/2607.14035v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2607.14035v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Generative Engine Optimization (GEO) seeks to increase content's presence, likelihood of citation, or influence in answers produced by generative engines. Since the foundational GEO paper, the field has expanded rapidly, but terminology, metrics, and evidence standards remain heterogeneous. This critical survey reviews 45 studies selected under a November 2023-July 2026 publication window, including one earlier preprint published at EMNLP after the window opened, plus relevant RAG and evaluation work. We argue that GEO is not a single ranking task but a stochastic, partially observable pipeline spanning search activation, crawling and indexing, retrieval, reranking and context allocation, citation, prominence, factual absorption, fidelity, and user behavior. The foundational paper's widely cited gains are valid within its experimental setting but conditional on a source already being present in a fixed context; they establish neither organic discoverability nor durable traffic effects. Reviewed work indicates that topical relevance and context position are the most reproducible levers, generic heuristics transfer poorly, competition can erode individual gains, and citation-oriented rewrites can impair retrieval. Commercial audits further reveal low source overlap, substantial run-to-run variability, and persistent fidelity gaps. We contribute a multistage formal model, a visibility vector separating discoverability, citation, absorption, and economic outcomes, an evidence hierarchy, and a reproducible protocol based on repeated measurements, paraphrases, controls, human validation, and multi-actor interference. Within this corpus, the evidence is narrow: already-retrieved content can causally alter its citation or use, but no reviewed technique shows a stable, longitudinal, cross-platform causal effect on organic discoverability or downstream behavior.</summary>
+    <category term="cs.IR" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.DL" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-07-15T17:03:08Z</published>
+    <arxiv:comment>18 pages, 8 tables, 1 figure; critical survey of 45 studies; ancillary literature matrix and search protocol included</arxiv:comment>
+    <arxiv:primary_category term="cs.IR"/>
+    <author>
+      <name>Olivier Martinez</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2606.16821v2</id>
+    <title>How Much Can We Trust LLM Search Agents? Measuring Endorsement Vulnerability to Web Content Manipulation</title>
+    <updated>2026-06-23T11:59:57Z</updated>
+    <link href="https://arxiv.org/abs/2606.16821v2" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2606.16821v2" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Large language model (LLM)-based search agents synthesize open-web content into actionable recommendations on behalf of users, creating a risk that attacker-published pages are transformed into endorsed claims. We introduce SearchGEO, a controlled evaluation framework for measuring endorsement corruption in LLM-based web-search agents, combining a web-evidence manipulation pipeline, a five-mode attack taxonomy, and multiple output-level metrics. We evaluate 13 LLM backends on 308 cases each. Results show that vulnerability patterns vary across backends: overall attack success rate (ASR) ranges from 0.0% on Claude-Sonnet-4.6 to 31.4% on Gemini-3-Flash, the strongest attack mode differs by model family, and the same deployment scaffold could amplify or decrease ASR on different backends. An auxiliary agent-skill probe, where endorsement becomes an install command, exposes a sharp split among otherwise robust backends: Claude over-rejects while GPT over-trusts. These findings argue for treating recommendation reliability under adversarial search content as a first-class dimension of backend safety evaluation.</summary>
+    <category term="cs.CL" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.CR" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.CY" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.IR" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-06-15T15:05:25Z</published>
+    <arxiv:comment>23 pages, 3 figures</arxiv:comment>
+    <arxiv:primary_category term="cs.CL"/>
+    <author>
+      <name>Yimeng Chen</name>
+    </author>
+    <author>
+      <name>Zhe Ren</name>
+    </author>
+    <author>
+      <name>Firas Laakom</name>
+    </author>
+    <author>
+      <name>Yu Li</name>
+    </author>
+    <author>
+      <name>Dandan Guo</name>
+    </author>
+    <author>
+      <name>Jürgen Schmidhuber</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2609.02964v1</id>
+    <title>When Optimization Becomes Manipulation: Defending Generative Search against Malicious Generative Engine Optimization</title>
+    <updated>2026-09-02T07:13:40Z</updated>
+    <link href="https://arxiv.org/abs/2609.02964v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2609.02964v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>This paper focuses on defending generative search engines against malicious Generative Engine Optimization (GEO), which rewrites web documents to match engines' citation preferences and thereby manipulates generated answers. Recent GEO methods have advanced from hand-crafted rewriting to automated and agentic optimization, substantially increasing the visibility of target documents in generated answers. However, defending against such manipulation poses two major challenges: attack documents remain factually consistent with their originals, rendering fact verification and perplexity filtering ineffective, and the features they amplify equally characterize high-quality benign content. To address these limitations, we propose GEO Defender, a two-stage defense aligned with the attack chain that requires no fine-tuning of the target LLM. GEO Defender consists of Shield Reranker and Training-Free Shield Generation (TFSG). Specifically, Shield Reranker learns a preference-based defensive residual over a frozen base reranker, demoting GEO-rewritten documents while preserving relevance judgments, and TFSG distills defense outcomes into a natural-language experience library that guides the target LLM's source use at inference. Experiments on two state-of-the-art closed-source LLMs and three open-source LLMs across seven GEO attacks demonstrate that GEO Defender reduces the average attack success rate from 50.32% to 6.20%, retains 94.12% of benign-evidence use, preserves answer quality, and generalizes to unseen attacks from construction instances.</summary>
+    <category term="cs.CR" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.AI" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-09-02T07:13:40Z</published>
+    <arxiv:primary_category term="cs.CR"/>
+    <author>
+      <name>Haozhang Li</name>
+    </author>
+    <author>
+      <name>Yangguang Shao</name>
+    </author>
+    <author>
+      <name>Xinjie Lin</name>
+    </author>
+    <author>
+      <name>Zhong Guan</name>
+    </author>
+    <author>
+      <name>Mi Zhou</name>
+    </author>
+    <author>
+      <name>Junzheng Shi</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2607.10341v2</id>
+    <title>From Stochastic to Stable: Rank Stability and Structural Sufficiency in AI Visibility Measurement</title>
+    <updated>2026-08-26T15:51:31Z</updated>
+    <link href="https://arxiv.org/abs/2607.10341v2" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2607.10341v2" rel="related" type="application/pdf" title="pdf"/>
+    <summary>AI visibility measurement is comparative: practitioners want to know which domains generative search engines cite most often and whether observed differences are large enough to support decisions. Yet the industry lacks a principled way to determine whether enough data has been collected. Collection budgets vary widely across studies and platforms, and conclusions are often drawn from rankings whose stability and precision are unknown. We introduce a sequential convergence framework based on two complementary criteria: rank stability evaluates whether the rank-correlation trajectory has reached a structural plateau, while structural sufficiency evaluates whether the spread of citation shares among established domains -- those whose confidence intervals exclude zero -- exceeds the uncertainty of those estimates. Together, these criteria distinguish rankings that have merely stabilized from those sufficiently resolved to support inference. Both are derived from regularities in the observed citation distribution, including its rank structure, uncertainty profile, and the boundary between observed and established domains. The framework retains a small number of structural constants but requires no externally specified query count, correlation target, or confidence-interval width target; stopping is driven by observed measurement uncertainty and remains robust across a range of sufficiency thresholds. Applied across 30 platform-topic combinations spanning Gemini, SearchGPT, and Perplexity, the framework adapts to platform- and topic-specific citation distributions. Results show that no fixed collection budget can be justified across contexts and that convergence can instead be evaluated from the structure of the observed distribution. The framework provides a practical basis for determining when AI visibility measurements are ready to support comparative analysis.</summary>
+    <category term="stat.AP" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.AI" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.IR" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-07-11T14:50:02Z</published>
+    <arxiv:comment>31 pages, 11 figures. See https://iqrush.ai/articles</arxiv:comment>
+    <arxiv:primary_category term="stat.AP"/>
+    <author>
+      <name>Ronald Sielinski</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2304.09848v2</id>
+    <title>Evaluating Verifiability in Generative Search Engines</title>
+    <updated>2023-10-23T19:11:38Z</updated>
+    <link href="https://arxiv.org/abs/2304.09848v2" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2304.09848v2" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Generative search engines directly generate responses to user queries, along with in-line citations. A prerequisite trait of a trustworthy generative search engine is verifiability, i.e., systems should cite comprehensively (high citation recall; all statements are fully supported by citations) and accurately (high citation precision; every cite supports its associated statement). We conduct human evaluation to audit four popular generative search engines -- Bing Chat, NeevaAI, perplexity.ai, and YouChat -- across a diverse set of queries from a variety of sources (e.g., historical Google user queries, dynamically-collected open-ended questions on Reddit, etc.). We find that responses from existing generative search engines are fluent and appear informative, but frequently contain unsupported statements and inaccurate citations: on average, a mere 51.5% of generated sentences are fully supported by citations and only 74.5% of citations support their associated sentence. We believe that these results are concerningly low for systems that may serve as a primary tool for information-seeking users, especially given their facade of trustworthiness. We hope that our results further motivate the development of trustworthy generative search engines and help researchers and users better understand the shortcomings of existing commercial systems.</summary>
+    <category term="cs.CL" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.IR" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2023-04-19T17:56:12Z</published>
+    <arxiv:comment>25 pages, 12 figures; to appear in Findings of EMNLP 2023</arxiv:comment>
+    <arxiv:primary_category term="cs.CL"/>
+    <author>
+      <name>Nelson F. Liu</name>
+    </author>
+    <author>
+      <name>Tianyi Zhang</name>
+    </author>
+    <author>
+      <name>Percy Liang</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2111.03916v1</id>
+    <title>Distinguishing Commercial from Editorial Content in News</title>
+    <updated>2021-11-06T16:45:48Z</updated>
+    <link href="https://arxiv.org/abs/2111.03916v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2111.03916v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>How can we distinguish commercial from editorial content in news, or more specifically, differentiate between advertorials and regular news articles? An advertorial is a commercial message written and formatted as an article, making it harder for readers to recognize these as advertising, despite the use of disclaimers. In our research we aim to differentiate the two using a machine learning model, and a lexicon derived from it. This was accomplished by scraping 1.000 articles and 1.000 advertorials from four different Dutch news sources and classifying these based on textual features. With this setup our most successful machine learning model had an accuracy of just over $90\%$. To generate additional insights into differences between news and advertorial language, we also analyzed model coefficients and explored the corpus through co-occurrence networks and t-SNE graphs.</summary>
+    <category term="cs.CL" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2021-11-06T16:45:48Z</published>
+    <arxiv:primary_category term="cs.CL"/>
+    <arxiv:journal_ref>Preproceedings 33rd Benelux Conference on Artificial Intelligence and the 30th Belgian Dutch Conference on Machine Learning (BNAIC/BENELEARN 2021), Luxembourg, November 10-12, 2021</arxiv:journal_ref>
+    <author>
+      <name>Timo Kats</name>
+    </author>
+    <author>
+      <name>Peter van der Putten</name>
+    </author>
+    <author>
+      <name>Jasper Schelling</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2302.10149v2</id>
+    <title>Poisoning Web-Scale Training Datasets is Practical</title>
+    <updated>2024-05-06T06:47:30Z</updated>
+    <link href="https://arxiv.org/abs/2302.10149v2" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2302.10149v2" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Deep learning models are often trained on distributed, web-scale datasets crawled from the internet. In this paper, we introduce two new dataset poisoning attacks that intentionally introduce malicious examples to a model's performance. Our attacks are immediately practical and could, today, poison 10 popular datasets. Our first attack, split-view poisoning, exploits the mutable nature of internet content to ensure a dataset annotator's initial view of the dataset differs from the view downloaded by subsequent clients. By exploiting specific invalid trust assumptions, we show how we could have poisoned 0.01% of the LAION-400M or COYO-700M datasets for just $60 USD. Our second attack, frontrunning poisoning, targets web-scale datasets that periodically snapshot crowd-sourced content -- such as Wikipedia -- where an attacker only needs a time-limited window to inject malicious examples. In light of both attacks, we notify the maintainers of each affected dataset and recommended several low-overhead defenses.</summary>
+    <category term="cs.CR" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.LG" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2023-02-20T18:30:54Z</published>
+    <arxiv:primary_category term="cs.CR"/>
+    <author>
+      <name>Nicholas Carlini</name>
+    </author>
+    <author>
+      <name>Matthew Jagielski</name>
+    </author>
+    <author>
+      <name>Christopher A. Choquette-Choo</name>
+    </author>
+    <author>
+      <name>Daniel Paleka</name>
+    </author>
+    <author>
+      <name>Will Pearce</name>
+    </author>
+    <author>
+      <name>Hyrum Anderson</name>
+    </author>
+    <author>
+      <name>Andreas Terzis</name>
+    </author>
+    <author>
+      <name>Kurt Thomas</name>
+    </author>
+    <author>
+      <name>Florian Tramèr</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2404.07981v2</id>
+    <title>Manipulating Large Language Models to Increase Product Visibility</title>
+    <updated>2024-09-02T21:29:04Z</updated>
+    <link href="https://arxiv.org/abs/2404.07981v2" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2404.07981v2" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Large language models (LLMs) are increasingly being integrated into search engines to provide natural language responses tailored to user queries. Customers and end-users are also becoming more dependent on these models for quick and easy purchase decisions. In this work, we investigate whether recommendations from LLMs can be manipulated to enhance a product's visibility. We demonstrate that adding a strategic text sequence (STS) -- a carefully crafted message -- to a product's information page can significantly increase its likelihood of being listed as the LLM's top recommendation. To understand the impact of STS, we use a catalog of fictitious coffee machines and analyze its effect on two target products: one that seldom appears in the LLM's recommendations and another that usually ranks second. We observe that the strategic text sequence significantly enhances the visibility of both products by increasing their chances of appearing as the top recommendation. This ability to manipulate LLM-generated search responses provides vendors with a considerable competitive advantage and has the potential to disrupt fair market competition. Just as search engine optimization (SEO) revolutionized how webpages are customized to rank higher in search engine results, influencing LLM recommendations could profoundly impact content optimization for AI-driven search services. Code for our experiments is available at https://github.com/aounon/llm-rank-optimizer.</summary>
+    <category term="cs.IR" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.AI" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.CL" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2024-04-11T17:57:32Z</published>
+    <arxiv:primary_category term="cs.IR"/>
+    <author>
+      <name>Aounon Kumar</name>
+    </author>
+    <author>
+      <name>Himabindu Lakkaraju</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2506.11097v3</id>
+    <title>C-SEO Bench: Does Conversational SEO Work?</title>
+    <updated>2025-10-20T19:13:09Z</updated>
+    <link href="https://arxiv.org/abs/2506.11097v3" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2506.11097v3" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Large Language Models (LLMs) are transforming search engines into Conversational Search Engines (CSE). Consequently, Search Engine Optimization (SEO) is being shifted into Conversational Search Engine Optimization (C-SEO). We are beginning to see dedicated C-SEO methods for modifying web documents to increase their visibility in CSE responses. However, they are often tested only for a limited breadth of application domains; we do not know whether certain C-SEO methods would be effective for a broad range of domains. Moreover, existing evaluations consider only a single-actor scenario where only one web document adopts a C-SEO method; in reality, multiple players are likely to competitively adopt the cutting-edge C-SEO techniques, drawing an analogy from the dynamics we have seen in SEO. We present C-SEO Bench, the first benchmark designed to evaluate C-SEO methods across multiple tasks, domains, and number of actors. We consider two search tasks, question answering and product recommendation, with three domains each. We also formalize a new evaluation protocol with varying adoption rates among involved actors. Our experiments reveal that most current C-SEO methods are not only largely ineffective but also frequently have a negative impact on document ranking, which is opposite to what is expected. Instead, traditional SEO strategies, those aiming to improve the ranking of the source in the LLM context, are significantly more effective. We also observe that as we increase the number of C-SEO adopters, the overall gains decrease, depicting a congested and zero-sum nature of the problem. Our code and data are available at https://github.com/parameterlab/c-seo-bench and https://huggingface.co/datasets/parameterlab/c-seo-bench.</summary>
+    <category term="cs.CL" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.AI" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.IR" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2025-06-06T10:49:49Z</published>
+    <arxiv:comment>Accepted at NeurIPS Datasets &amp; Benchmarks 2025</arxiv:comment>
+    <arxiv:primary_category term="cs.CL"/>
+    <author>
+      <name>Haritz Puerto</name>
+    </author>
+    <author>
+      <name>Martin Gubri</name>
+    </author>
+    <author>
+      <name>Tommaso Green</name>
+    </author>
+    <author>
+      <name>Seong Joon Oh</name>
+    </author>
+    <author>
+      <name>Sangdoo Yun</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2501.18636v2</id>
+    <title>SafeRAG: Benchmarking Security in Retrieval-Augmented Generation of Large Language Model</title>
+    <updated>2025-02-23T10:46:28Z</updated>
+    <link href="https://arxiv.org/abs/2501.18636v2" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2501.18636v2" rel="related" type="application/pdf" title="pdf"/>
+    <summary>The indexing-retrieval-generation paradigm of retrieval-augmented generation (RAG) has been highly successful in solving knowledge-intensive tasks by integrating external knowledge into large language models (LLMs). However, the incorporation of external and unverified knowledge increases the vulnerability of LLMs because attackers can perform attack tasks by manipulating knowledge. In this paper, we introduce a benchmark named SafeRAG designed to evaluate the RAG security. First, we classify attack tasks into silver noise, inter-context conflict, soft ad, and white Denial-of-Service. Next, we construct RAG security evaluation dataset (i.e., SafeRAG dataset) primarily manually for each task. We then utilize the SafeRAG dataset to simulate various attack scenarios that RAG may encounter. Experiments conducted on 14 representative RAG components demonstrate that RAG exhibits significant vulnerability to all attack tasks and even the most apparent attack task can easily bypass existing retrievers, filters, or advanced LLMs, resulting in the degradation of RAG service quality. Code is available at: https://github.com/IAAR-Shanghai/SafeRAG.</summary>
+    <category term="cs.CR" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.AI" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.IR" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2025-01-28T17:01:31Z</published>
+    <arxiv:primary_category term="cs.CR"/>
+    <author>
+      <name>Xun Liang</name>
+    </author>
+    <author>
+      <name>Simin Niu</name>
+    </author>
+    <author>
+      <name>Zhiyu Li</name>
+    </author>
+    <author>
+      <name>Sensen Zhang</name>
+    </author>
+    <author>
+      <name>Hanyu Wang</name>
+    </author>
+    <author>
+      <name>Feiyu Xiong</name>
+    </author>
+    <author>
+      <name>Jason Zhaoxin Fan</name>
+    </author>
+    <author>
+      <name>Bo Tang</name>
+    </author>
+    <author>
+      <name>Shichao Song</name>
+    </author>
+    <author>
+      <name>Mengwei Wang</name>
+    </author>
+    <author>
+      <name>Jiawei Yang</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2509.23519v2</id>
+    <title>ReliabilityRAG: Effective and Provably Robust Defense for RAG-based Web-Search</title>
+    <updated>2026-02-15T21:02:38Z</updated>
+    <link href="https://arxiv.org/abs/2509.23519v2" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2509.23519v2" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Retrieval-Augmented Generation (RAG) enhances Large Language Models by grounding their outputs in external documents. These systems, however, remain vulnerable to attacks on the retrieval corpus, such as prompt injection. RAG-based search systems (e.g., Google's Search AI Overview) present an interesting setting for studying and protecting against such threats, as defense algorithms can benefit from built-in reliability signals -- like document ranking -- and represent a non-LLM challenge for the adversary due to decades of work to thwart SEO.
+  Motivated by, but not limited to, this scenario, this work introduces ReliabilityRAG, a framework for adversarial robustness that explicitly leverages reliability information of retrieved documents.
+  Our first contribution adopts a graph-theoretic perspective to identify a "consistent majority" among retrieved documents to filter out malicious ones. We introduce a novel algorithm based on finding a Maximum Independent Set (MIS) on a document graph where edges encode contradiction. Our MIS variant explicitly prioritizes higher-reliability documents and provides provable robustness guarantees against bounded adversarial corruption under natural assumptions. Recognizing the computational cost of exact MIS for large retrieval sets, our second contribution is a scalable weighted sample and aggregate framework. It explicitly utilizes reliability information, preserving some robustness guarantees while efficiently handling many documents.
+  We present empirical results showing ReliabilityRAG provides superior robustness against adversarial attacks compared to prior methods, maintains high benign accuracy, and excels in long-form generation tasks where prior robustness-focused methods struggled. Our work is a significant step towards more effective, provably robust defenses against retrieved corpus corruption in RAG.</summary>
+    <category term="cs.CR" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.AI" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2025-09-27T22:36:42Z</published>
+    <arxiv:comment>Accepted to NeurIPS 2025</arxiv:comment>
+    <arxiv:primary_category term="cs.CR"/>
+    <author>
+      <name>Zeyu Shen</name>
+    </author>
+    <author>
+      <name>Basileal Imana</name>
+    </author>
+    <author>
+      <name>Tong Wu</name>
+    </author>
+    <author>
+      <name>Chong Xiang</name>
+    </author>
+    <author>
+      <name>Prateek Mittal</name>
+    </author>
+    <author>
+      <name>Aleksandra Korolova</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2605.24245v2</id>
+    <title>Deep-Research Agents Can Be Poisoned via User-Generated Content</title>
+    <updated>2026-09-03T16:09:45Z</updated>
+    <link href="https://arxiv.org/abs/2605.24245v2" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2605.24245v2" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Deep-research agents are an alternative to conventional Web search. They use multi-agent pipelines to issue multiple Web searches related to user queries, retrieve relevant content from the answers, and generate detailed, evidence-based reports.
+  We show that for many common search topics (including financial, medical, and product recommendations), agent-generated reports are consistently based on the same user-generated content (UGC) pages from platforms such as Reddit and Wikipedia. This retrieval overlap, combined with lax moderation and access controls for UGC, is an opportunity for subversion: an attacker who appends a short text to a single, frequently-retrieved page can cause agents to cite this text and promote attacker-chosen entities across many user questions.
+  We evaluate this attack on representative deep-research systems across multiple topics, such as investment advice, antivirus software, restaurant recommendations, etc. Poisoning a single URL with as few as 13 words can be sufficient for the attacker's content to be retrieved in 57-76% of the agent executions for a given topic and cited in 38-51% of the generated reports. A more aggressive attack (poisoning an entire subreddit) achieves 30-53% citation rates even when the poison is only 0.5-4% of the retrieved content. The attacker does not need to know the phrasing of the user's question, nor the specific Web queries generated by the agent, nor the agent's internal retrieval and generation mechanisms.
+  We then study defenses at different stages of the pipeline, including source-level filtering and output-based detection. Dropping UGC from retrieved content blocks the attack but degrades the quality of generated reports. We show that lightweight anomaly detection on inputs and outputs does not reliably identify poisoned content, nor the results of poisoning.</summary>
+    <category term="cs.CR" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-05-22T21:46:32Z</published>
+    <arxiv:primary_category term="cs.CR"/>
+    <author>
+      <name>Tingwei Zhang</name>
+    </author>
+    <author>
+      <name>Harold Triedman</name>
+    </author>
+    <author>
+      <name>Vitaly Shmatikov</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2602.12187v2</id>
+    <title>SAGEO Arena: A Realistic Environment for Evaluating Search-Augmented Generative Engine Optimization</title>
+    <updated>2026-08-07T05:30:22Z</updated>
+    <link href="https://arxiv.org/abs/2602.12187v2" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2602.12187v2" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Search-Augmented Generative Engines (SAGE) have emerged as a new paradigm for information access, bridging web-scale retrieval with generative capabilities to deliver synthesized answers. This shift has fundamentally reshaped how web content gains exposure online, giving rise to Search-Augmented Generative Engine Optimization (SAGEO), the practice of optimizing web documents to improve their visibility in AI-generated responses. Despite growing interest, no evaluation environment currently supports comprehensive investigation of SAGEO. Specifically, existing benchmarks lack end-to-end visibility evaluation of optimization strategies, operating on pre-determined candidate documents that abstract away retrieval and reranking preceding generation. Moreover, existing benchmarks discard structural information (e.g., schema markup) present in real web documents, overlooking the rich signals that search systems actively leverage in practice. Motivated by these gaps, we introduce SAGEO Arena, a realistic and reproducible environment for stage-level SAGEO analysis. Our objective is to jointly target search-oriented optimization (SEO) and generation-centric optimization (GEO). To achieve this, we integrate a full generative search pipeline over a large-scale corpus of web documents with rich structural information. Our findings reveal that existing approaches remain largely impractical under realistic conditions and often degrade performance in retrieval and reranking. We also find that structural information helps mitigate these limitations, and that effective SAGEO requires tailoring optimization to each pipeline stage. Overall, our benchmark paves the way for realistic SAGEO evaluation and optimization beyond simplified settings.</summary>
+    <category term="cs.IR" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.AI" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-02-12T17:18:00Z</published>
+    <arxiv:comment>Accepted at KDD 2026</arxiv:comment>
+    <arxiv:primary_category term="cs.IR"/>
+    <author>
+      <name>Sunghwan Kim</name>
+    </author>
+    <author>
+      <name>Wooseok Jeong</name>
+    </author>
+    <author>
+      <name>Serin Kim</name>
+    </author>
+    <author>
+      <name>Sangam Lee</name>
+    </author>
+    <author>
+      <name>Dongha Lee</name>
+    </author>
+  </entry>
+</feed>

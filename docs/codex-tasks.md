@@ -229,6 +229,6 @@ retrieval 在候选页 BM25 原始分全部不大于 0、rel 全记为 1 时，�
 
 - 状态：11/7 写好提示词，待项目负责人发出。
 - 审查对象：`docs/application-v3/` 下的整合修订稿和三份配套表（11/6）。
-- 提示词：`docs/application-v3/给Codex的审查提示词.md`，方框里的内容整段发送。材料包路径由负责人填写。
+- 提示词：`docs/application-v3/给Codex的审查提示词.md`，方框里的内容整段发送。材料包已放在 `docs/application-v3/材料包_1106/`，不用另给。
 - 只评审，不改文件，不提交。Codex 的回复整段复制给 Claude，由 Claude 改定，同时把正文压到约 2 万字。
 - 不要发给写测试集的会话。

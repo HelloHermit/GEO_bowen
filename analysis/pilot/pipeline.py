@@ -1509,6 +1509,15 @@ def report(out_dir=C.OUT_DIR, b=C.BOOTSTRAP_B, seed=C.SEED, note=None, domain_ma
             L += ["", f"- 主统计量范围内，页面打不开或判不了的引用有 {u} 条，没有计入上表。把它们全算作不错配，"
                   f"严格口径 {_pct(ks / (n + u))}、宽口径 {_pct(kb / (n + u))}；全算作错配，分别是 "
                   f"{_pct((ks + u) / (n + u))}、{_pct((kb + u) / (n + u))}。"]
+        # 附件 8 第五节（11/11 按 Codex 任务 6 审查补）：反向情形留在分母里另报；没有引用的回答和
+        # 有引用但没有代理评级 A、B 引用的回答分开计数
+        rev = int(((main[PROXY] == "B") & (main[GRADE] == "A")).sum())
+        web = answers[(answers["界面"] == "网页") & answers["轮次"].isin(["R1", "R2"])]
+        has_cite = web["回答编号"].isin(set(cites["回答编号"]))
+        has_high = web["回答编号"].isin(set(high["回答编号"]))
+        L += ["", f"- 代理评级 B、页面判定 A 的反向情形 {rev} 条：不算错配，仍在主统计量的分母里。",
+              f"- 网页版两轮共 {len(web)} 个回答：没有任何引用的 {int((~has_cite).sum())} 个，"
+              f"有引用但没有代理评级 A、B 引用的 {int((has_cite & ~has_high).sum())} 个；两者对分母都没有贡献。"]
         if degenerate:
             L += ["", "“退化”：所有题的取值都一样（或只有一道题），按题重抽样得不到区间，不能据此认为真实比例的上下界就是这个数。"
                   "括号里是按 3/n 法则（n 为题数）粗估的另一端，偏保守。"]

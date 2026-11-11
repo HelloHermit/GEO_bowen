@@ -664,6 +664,23 @@ def test_report_has_equal_weight_unique_url_and_bounds(demo):
     assert "全算作不错配" in text and "全算作错配" in text
 
 
+def test_report_reverse_and_answer_counts(demo):
+    """附件 8 第五节：反向情形另报条数；没有引用的回答与有引用但无代理 A、B 引用的回答分开计数。"""
+    text = (demo[1] / "预实验分析报告.md").read_text(encoding="utf-8")
+    f = pd.read_csv(demo[1] / "citations_final.csv", dtype=str, keep_default_na=False)
+    f = f[f["链接"] != ""]
+    main = f[(f["界面"] == "网页") & f["轮次"].isin(["R1", "R2"]) & f[P.PROXY].isin(C.HIGH)
+             & (f["错配（宽口径）"] != "")]
+    m = re.search(r"代理评级 B、页面判定 A 的反向情形 (\d+) 条", text)
+    assert m and int(m.group(1)) == int(((main[P.PROXY] == "B") & (main[P.GRADE] == "A")).sum())
+    a = pd.read_csv(demo[1] / "answers.csv", dtype=str, keep_default_na=False)
+    web = a[(a["界面"] == "网页") & a["轮次"].isin(["R1", "R2"])]
+    high_ids = set(f[f[P.PROXY].isin(C.HIGH)]["回答编号"])
+    none = int((~web["回答编号"].isin(set(f["回答编号"]))).sum())
+    noab = int((web["回答编号"].isin(set(f["回答编号"])) & ~web["回答编号"].isin(high_ids)).sum())
+    assert f"网页版两轮共 {len(web)} 个回答：没有任何引用的 {none} 个，有引用但没有代理评级 A、B 引用的 {noab} 个" in text
+
+
 def test_account_pages_are_supplemented_by_account():
     maps = P._maps(C.DOMAIN_MAP)
     assert {"baijiahao.baidu.com", "toutiao.com", "weibo.com", "douyin.com", "xiaohongshu.com"} <= maps[1]

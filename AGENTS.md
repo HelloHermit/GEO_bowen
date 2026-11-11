@@ -37,8 +37,9 @@
 - **人做**：在真实平台上手动提问并记录；人工标注和评分；核查采集记录和沙盒材料；和老师沟通；最终定稿。AI 不替代这些。
 - **Claude**：研究设计、文档、分析脚本、申报书初稿；对照需求说明审查代码。
 - **Codex**：沙盒代码和测试；评审方案和分析脚本。
+- **Fable**（11/11 起，在 Claude 的会话里调用）：最难的写作和设计，现为正式阶段统计设计备忘、申报书正文终稿；Claude 审它的稿。
 - 一件事只有一个主写、一个评审，不同时改同一个文件。
-- 目录归属：`docs/`、`analysis/`、`pilot/` 由 Claude 主写；`sandbox/` 的代码由 Codex 主写；`sandbox/materials/dev/` 由建模岗借助 Claude 编写；测试集见规则 3。
+- 目录归属：`docs/`、`analysis/`、`pilot/` 由 Claude 主写（`docs/formal-stats-memo.md`、`analysis/formal_design/` 和申报书正文终稿由 Fable 主写）；`sandbox/` 的代码由 Codex 主写；`sandbox/materials/dev/` 由建模岗借助 Claude 编写；测试集见规则 3。
 - Codex 在单独的分支上改动，评审后由项目负责人合并到 main。
 
 ## 规则

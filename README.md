@@ -1,10 +1,23 @@
-# GEO 博文杯项目
+# 预实验记录模板
 
-《信源分级能挡住 GEO 投毒吗？——国内主流 AI 搜索高风险领域引用实证与分级防御优化》的工作仓库。
+| 文件 | 说明 |
+|---|---|
+| `GEO预实验记录模板.xlsx` | 记录模板（成员1–3 采集，每人 92 个回答；成员4 是写作与文献，只做交叉核对，24 个回答；豆包、DeepSeek、元宝、千问 4 个平台，App 子集加测豆包、元宝、千问 App；共 300 个回答），只记采集的内容；标注在 `analysis/pilot` 生成的标注工作簿里做。表里保留"成员1"到"成员4"，不换成真名，姓名只写在文件名里（成员号由抽签定，见 `docs/decisions.md` 10/20） |
+| `make_schedule.py` | 分层随机分配题目，生成每轮执行顺序，抽取 App 加测和交叉核对题；随机种子 20261016。10/19 改为 3 人采集、写作与文献做交叉核对后重新生成，题目分配、App 子集和交叉核对都换了一版 |
+| `schedule.json` | `make_schedule.py` 的输出 |
+| `build_template.py` | 根据 `schedule.json` 生成记录模板 |
+| `make_packs.py` | 从记录模板生成每位成员的个人说明《先看这个》（Markdown，代替培训）：日程、练习题、自己的 10 道题、交叉核对怎么约；写作与文献另有检查、抽查、核查沙盒材料和找文献的说明。转成 PDF 后，和《队员任务单》《采集操作卡》、记录模板一起打包发给每个人 |
+| `domain_map.csv` | 域名对照表（218 条）：中央级和湖北省的稿源单位、行业协会、常见平台，以及 Zhen et al. 2026 公开数据里被引最多的网站（见 `docs/domain-coverage-zhen.md`）。模板里的“域名对照”工作表由它生成；用 Excel 打开编辑即可 |
+| `domain_todo.csv` | 没能在线核实的候选域名（35 条）。遇到时在浏览器打开确认，再移到 `domain_map.csv` |
 
-- 项目说明和工作规则：[AGENTS.md](AGENTS.md)
-- 沙盒小试需求说明：[docs/sandbox-spec.md](docs/sandbox-spec.md)
-- 已定下的决定：[docs/decisions.md](docs/decisions.md)
-- 预实验记录模板：[pilot/](pilot/)
+重新生成（在本目录下运行，需要 openpyxl）：
 
-本仓库为私有仓库，材料不对外发布。
+```
+python3 make_schedule.py schedule.json
+python3 build_template.py schedule.json GEO预实验记录模板.xlsx
+python3 make_packs.py GEO预实验记录模板.xlsx 输出目录
+```
+
+改了题目、分配或域名对照表后要重新生成；改了题目或分配，还要同步更新《GEO 预实验方案》里的问题清单。
+
+域名对照表中的稿源单位依据网信办《2025 版互联网新闻信息稿源单位名单》（https://www.cac.gov.cn/2025-08/14/c_1756886951645965.htm）。"核实情况"为"已核实"的，是 2026-10-16 打开首页、标题与单位名称对得上的；"未在线核实"的，是境外网络打不开、按已知信息填写的。

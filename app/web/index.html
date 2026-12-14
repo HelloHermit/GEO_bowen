@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>项目概览 · 信源审计</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="layout.css">
+  <link rel="stylesheet" href="defense.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap mast">
+    <a class="brand" href="#overview" aria-label="信源审计首页">
+      <svg viewBox="0 0 38 36" width="37" height="35" aria-hidden="true">
+        <path d="M1 7 17 1v9L1 16zm0 12 16-6v9L1 28z" fill="currentColor"/>
+        <path d="M20 1l16 6v21l-16 6z" fill="currentColor"/>
+        <path d="M22 12l13 5M22 18l13 5" stroke="white" stroke-width="2"/>
+      </svg>
+      信源审计
+    </a>
+    <nav aria-label="主导航">
+      <a href="#overview">项目概览</a>
+      <a href="#compare">策略对照</a><a href="#replay">逐题回放</a>
+      <a href="#cost">预算边界</a><a href="#audit">网址审计</a>
+    </nav>
+    <div class="tools">
+      <button data-action="guide" class="plain" id="guideBtn">研究说明</button>
+      <button id="present" aria-haspopup="dialog" disabled>答辩放映</button>
+    </div>
+  </div>
+</header>
+<main class="wrap" id="screen"><p class="loading">正在读取实验记录…</p></main>
+<footer class="wrap">
+  <span id="boundary"></span>
+  <span>中南财经政法大学 · 2027 大创与明理杯</span>
+</footer>
+<template id="cover">
+  <section class="opening">
+    <div class="pitch">
+      <p class="topic">AI 搜索信源分级的适用边界</p>
+      <h1>AI 引用了权威网站，<br>理财建议就靠谱吗？</h1>
+      <p>有人问 AI 该不该买一款理财产品。AI 可能把媒体的推广稿当成报道，或把官网的旧规定当成新政策。</p>
+      <p>只看网站容易漏掉错页，逐页核查又贵，还可能误伤好文章。我们用同一组金融题比较了 10 种办法。</p>
+      <strong class="research-question">什么时候值得多花钱，查一查原文？</strong>
+    </div>
+    <section class="lookup" aria-labelledby="lookupTitle">
+      <div class="spread"><h2 id="lookupTitle">真实信源即时查验</h2><a id="original" target="_blank" rel="noreferrer">查看原页 ↗</a></div>
+      <div id="examples"></div>
+      <label>引用网址<input id="url" type="url" maxlength="4096" placeholder="粘贴网址或输入域名" spellcheck="false"></label>
+      <label>栏目或原文片段<input id="body" maxlength="12000" placeholder="粘贴栏目、正文或页尾声明，查看单页评级"></label>
+      <div id="auditResult" aria-live="polite"></div>
+    </section>
+  </section>
+  <section class="achievement" aria-label="项目进展">
+    <p><strong>37.1% → 68.4%</strong>19.2 万条公开引用的评级覆盖率</p>
+    <p><strong><b id="ruleCount"></b> 条</strong>真实域控规则</p>
+    <p><strong>250 / 250</strong>全仓测试通过</p>
+    <p><strong>¥3.13 / 340 次</strong>沙盒实跑预算</p>
+  </section>
+  <div class="chapters">
+    <a href="#compare"><strong>策略对照</strong><span>哪种办法少漏错、少误伤？</span></a>
+    <a href="#replay"><strong>逐题回放</strong><span>哪篇被留下，哪篇被挡掉？</span></a>
+    <a href="#cost"><strong>预算边界</strong><span>多花的钱能换来什么？</span></a>
+    <a href="#audit"><strong>网址审计</strong><span>查查文章里有没有推广</span></a>
+  </div>
+</template>
+<dialog id="info" aria-labelledby="dialogTitle"></dialog>
+<dialog id="stage" aria-labelledby="sceneTitle"></dialog>
+<p role="status" id="message" hidden></p>
+<noscript>信源审计演示站需要启用 JavaScript。</noscript>
+<script src="backend.js"></script>
+<script src="studio.js"></script>
+<script src="defense.js"></script>
+</body>
+</html>

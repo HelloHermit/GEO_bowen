@@ -2,7 +2,7 @@
 
 # GEO Audit｜中文金融 AI 搜索信源分级适用边界的实证测量与受控评测基准
 
-> **说明**：本仓库是项目的镜像副本。在线演示、持续集成记录和 `v0.1-minglibei-submission` 申报标签均在开发仓库 [Drkindhermit0618/GEO_audit_sandbox](https://github.com/Drkindhermit0618/GEO_audit_sandbox) 维护，下文链接指向该仓库。
+> **说明**：本仓库仅作展示用，内容可能落后于开发仓库。项目目前真正在持续更新的是 [Drkindhermit0618/GEO_audit_sandbox](https://github.com/Drkindhermit0618/GEO_audit_sandbox)，在线演示、持续集成记录和 `v0.1-minglibei-submission` 申报标签也都在那里，下文链接均指向该仓库。
 
 **AI 回答理财问题时，什么时候看网站就够了，什么时候还得查原文、核对多个来源？**
 
